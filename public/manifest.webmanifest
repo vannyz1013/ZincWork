@@ -1,0 +1,13 @@
+{
+  "name": "ZincWork",
+  "short_name": "ZincWork",
+  "description": "Local-first analog IC design & engineering workspace",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1113",
+  "theme_color": "#0f1113",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
