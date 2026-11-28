@@ -239,6 +239,15 @@ describe('LTspice stepped log', () => {
     const p = plan([ex('ltspice_ota_pvt.log')], { cornerOverrides });
     expect(new Set(p.commit.map((c) => c.condition))).toEqual(new Set(['TT -40°C 3V', 'TT 27°C 3V', 'TT 125°C 3V', 'TT -40°C 3.6V', 'TT 27°C 3.6V', 'TT 125°C 3.6V']));
   });
+  it('a typed override is reconciled with recorded corners (M3.1), never merged with a merely similar one', () => {
+    const p0 = plan([ex('ltspice_ota_pvt.log')]);
+    const key = p0.corners[0]!.key;
+    const recorded = ['TT -40°C 3V', 'TT 27°C 3.3V'];
+    const same = plan([ex('ltspice_ota_pvt.log')], { cornerOverrides: { [key]: 'tt_m40c_3v0' }, existingConditions: recorded });
+    expect(same.corners.find((c) => c.key === key)!.condition).toBe('TT -40°C 3V');
+    const similar = plan([ex('ltspice_ota_pvt.log')], { cornerOverrides: { [key]: 'tt 27c 3v' }, existingConditions: recorded });
+    expect(similar.corners.find((c) => c.key === key)!.condition).toBe('TT 27°C 3V');
+  });
   it('reads single-line LTspice measurements', () => {
     const p = plan([{ name: 'x.log', text: 'ugf: mag(v(out))=1 AT 2.0811e+07\ngain: mag(v(out))=(78.1dB,-0.2°) at 10\nvavg: AVG(v(out))=1.6502 FROM 0 TO 0.001' }], {
       rules: [{ source: 'vavg', metricKey: 'vout' }],

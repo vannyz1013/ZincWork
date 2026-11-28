@@ -11,7 +11,7 @@
  *    condition", e.g. "SS" or "125°C") selects every corner that agrees with each
  *    field the filter states. Fields the filter leaves out are free.
  */
-import { cornerIdentity, hasCornerInfo, parseCornerLabel, type CornerFields } from './sim/conditions';
+import { cornerIdentity, formatCondition, hasCornerInfo, parseCornerLabel, type CornerFields } from './sim/conditions';
 
 const EPS = 1e-9;
 const eqNum = (a: number, b: number) => Math.abs(a - b) <= EPS * Math.max(1, Math.abs(a), Math.abs(b));
@@ -62,6 +62,59 @@ export function conditionMatches(filter: string, condition: string): boolean {
     if (!f.unrecognized.every((u) => have.has(u.toLowerCase()))) return false;
   }
   return true;
+}
+
+export interface ManualCondition {
+  /** What to store. */
+  condition: string;
+  /** The existing spelling reused, when the input names a corner the project already records. */
+  matched: string | null;
+  /** Stored text differs from what was typed (reused spelling or canonical form). */
+  changed: boolean;
+  /** Tokens read by position ("27" → 27 °C); when present and no existing corner matches, the typed text is kept. */
+  inferred: string[];
+  /** Recorded corners that state more than the input does (e.g. typed "TT 27°C", recorded "TT 27°C 3.3V"). Never merged automatically. */
+  moreSpecific: string[];
+}
+
+/**
+ * Reconcile a condition typed by hand with the corners the project already records,
+ * the same way imports do:
+ *  - the same physical corner, however spelled ("ss_125c_3v0" vs "SS 125°C 3V"), reuses
+ *    the recorded spelling, so it never becomes a second matrix column;
+ *  - a new corner is written in canonical form ("ss 125c" → "SS 125°C"), unknown and
+ *    custom tokens kept;
+ *  - if part of the input was only guessed from position and nothing recorded matches,
+ *    the typed text is kept as is;
+ *  - a corner that is merely similar (missing a supply, another temperature) is never
+ *    substituted — at most it is offered back as `moreSpecific`.
+ * `existing` should be ordered by preference (most used first).
+ */
+export function reconcileManualCondition(input: string, existing: readonly string[]): ManualCondition {
+  const raw = input.trim();
+  if (!raw) return { condition: '', matched: null, changed: input !== '', inferred: [], moreSpecific: [] };
+  const f = cornerFields(raw);
+  const id = cornerIdentity(f);
+  const recorded = [...new Set(existing.map((e) => e.trim()).filter(Boolean))];
+  const match = recorded.find((e) => cornerKey(e) === id) ?? null;
+  const moreSpecific = recorded.filter((e) => cornerKey(e) !== id && conditionMatches(raw, e));
+  if (match) return { condition: match, matched: match, changed: match !== raw, inferred: f.inferred, moreSpecific };
+  // Nothing recognised (only free-form tokens) or partly guessed: keep exactly what was typed.
+  const recognised = !!f.process || f.tempC !== undefined || f.supplyV !== undefined || Object.keys(f.custom).length > 0;
+  if (f.inferred.length || !hasCornerInfo(f) || !recognised) return { condition: raw, matched: null, changed: false, inferred: f.inferred, moreSpecific };
+  const canonical = formatCondition(f) || raw;
+  return { condition: canonical, matched: null, changed: canonical !== raw, inferred: [], moreSpecific };
+}
+
+/** One-line explanation of a reconciliation for the user ('' when nothing noteworthy happened). */
+export function describeReconciliation(r: ManualCondition, typed: string): string {
+  const parts: string[] = [];
+  if (r.matched && r.changed) parts.push(`“${typed.trim()}” is the recorded corner ${r.matched}`);
+  else if (r.changed && r.condition) parts.push(`Recorded as ${r.condition}`);
+  if (r.inferred.length && !r.matched) parts.push(`kept as typed (${r.inferred.join('; ')})`);
+  if (r.moreSpecific.length)
+    parts.push(`not merged with ${r.moreSpecific.slice(0, 2).join(', ')}${r.moreSpecific.length > 2 ? '…' : ''} — those state more (e.g. a supply); edit the condition if it is the same corner`);
+  return parts.join('. ');
 }
 
 /** Plain-language reading of a filter, for the spec editor ("process SS · 125 °C"). */

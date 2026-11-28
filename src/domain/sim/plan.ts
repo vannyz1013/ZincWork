@@ -12,6 +12,7 @@
  *   dropped  valid, but excluded by a duplicate / conflict policy
  */
 import type { MetricDef, Result } from '../types';
+import { reconcileManualCondition } from '../corners';
 import { formatCondition, hasCornerInfo, mergeFields, reconcileCondition, type CornerFields } from './conditions';
 import { MetricMatcher, metricDim, normName, type MappingRule, type NameMatch, type Take } from './mapping';
 import { fieldsFromFileName, type ParsedSource, type RawRecord } from './parsers';
@@ -172,7 +173,8 @@ export function buildPlan(input: PlanInput): ImportPlan {
         sourceLabel: c.sourceLabel,
         fields,
         autoCondition,
-        condition: ov !== undefined ? ov.trim() : autoCondition,
+        // A typed override is reconciled like manual entry: the same corner reuses the recorded spelling.
+        condition: ov !== undefined ? reconcileManualCondition(ov, input.existingConditions).condition : autoCondition,
         overridden: ov !== undefined,
         fromFileName,
         notes: cornerNotes(fields),

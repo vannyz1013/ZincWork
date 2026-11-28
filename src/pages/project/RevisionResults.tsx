@@ -10,13 +10,13 @@ import { Link } from 'react-router-dom';
 import { getDB } from '../../db/db';
 import { removeResult, upsertResult } from '../../db/repo';
 import { describeTarget, specsForBlock } from '../../domain/compliance';
-import { cornerKey } from '../../domain/corners';
+import { cornerKey, describeReconciliation, reconcileManualCondition } from '../../domain/corners';
 import { buildCornerMatrix, cornerSubLabel, groupColumns, type MatrixCell, type MatrixColumn, type MatrixRow } from '../../domain/matrix';
 import type { MetricDef, Result, ResultSource, Revision, SimRun } from '../../domain/types';
 import { projectConditions, projectNominal } from '../../ui/data';
 import { dirArrow, fmtMetric, fmtPct } from '../../ui/format';
 import { Icon } from '../../ui/icons';
-import { attempt, Card, EditText, QuantityInput, Select } from '../../ui/primitives';
+import { attempt, Card, EditText, QuantityInput, Select, toast } from '../../ui/primitives';
 import { useProject } from './context';
 import { contextSummary } from '../../domain/runContext';
 
@@ -266,6 +266,17 @@ function RecordsTable({
   const shown = filter ? results.filter((r) => r.metricKey === filter.metricKey && cornerKey(r.condition) === filter.corner) : results;
   const sorted = [...shown].sort((a, b) => (metrics.get(a.metricKey)?.order ?? 99) - (metrics.get(b.metricKey)?.order ?? 99) || a.condition.localeCompare(b.condition));
   const saveRow = (r: Result, patch: Partial<Result>) => attempt(() => upsertResult({ ...r, ...patch }));
+  /** Reconcile a typed condition with the project's recorded corners, and say what happened. */
+  const reconcile = (typed: string, exclude?: string) => {
+    const rec = reconcileManualCondition(typed, exclude === undefined ? conditions : conditions.filter((c) => c !== exclude || g.results.filter((x) => x.condition === c).length > 1));
+    const note = describeReconciliation(rec, typed);
+    if (note) toast(note);
+    return rec.condition;
+  };
+  const warnDuplicate = (metricKey: string, condition: string, ignoreId?: string) => {
+    const dup = results.some((x) => x.id !== ignoreId && x.metricKey === metricKey && cornerKey(x.condition) === cornerKey(condition));
+    if (dup) toast(`${metrics.get(metricKey)?.name ?? metricKey} already has a value at ${condition || 'no condition'} here — both are kept; the matrix marks them ≠ if they differ`);
+  };
 
   return (
     <>
@@ -312,7 +323,17 @@ function RecordsTable({
                     )}
                   </td>
                   <td>
-                    <EditText value={r.condition} placeholder="nominal" onSave={(condition) => saveRow(r, { condition })} ariaLabel="Condition" />
+                    <EditText
+                      value={r.condition}
+                      placeholder="nominal"
+                      onSave={(typed) => {
+                        const condition = reconcile(typed, r.condition);
+                        if (condition === r.condition) return;
+                        warnDuplicate(r.metricKey, condition, r.id);
+                        void saveRow(r, { condition });
+                      }}
+                      ariaLabel="Condition"
+                    />
                   </td>
                   <td className="r" style={{ width: 150 }}>
                     <QuantityInput className="inline" value={r.value} metric={m} onSave={(v) => (v === null ? attempt(() => removeResult(r.id)) : saveRow(r, { value: v }))} ariaLabel={`${m?.name} value`} />
@@ -355,9 +376,12 @@ function RecordsTable({
                     placeholder={`value ${metrics.get(metricForNew)?.unit ?? ''}`}
                     onSave={(v) => {
                       if (v === null) return;
+                      const condition = reconcile(newCond);
+                      warnDuplicate(metricForNew, condition);
                       void attempt(async () => {
-                        await upsertResult({ projectId: g.project.id, revisionId: rev.id, metricKey: metricForNew, value: v, condition: newCond.trim(), source: 'simulation', note: '' });
+                        await upsertResult({ projectId: g.project.id, revisionId: rev.id, metricKey: metricForNew, value: v, condition, source: 'simulation', note: '' });
                         setNewMetric('');
+                        setNewCond(condition);
                       });
                     }}
                   />
