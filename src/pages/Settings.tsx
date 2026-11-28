@@ -508,6 +508,15 @@ function BackupAge({ last }: { last: string | null }) {
 /** Which database a backup here contains: data is per origin, and moves only through a backup file. */
 function OriginNote() {
   const env = currentEnv();
+  // Presentation only, matching the sidebar: an 'other' origin over HTTPS is the hosted, independent workspace.
+  if (env.env === 'other' && env.origin.startsWith('https://'))
+    return (
+      <p className="small muted" style={{ margin: 0 }}>
+        <strong>Independent workspace.</strong> This workspace (<span className="mono">{env.origin}</span>) stores its data separately from your local
+        real-data environment (<span className="mono">{REAL_DATA_ORIGIN.replace(/^https?:\/\//, '')}</span>). Data is not synchronized between
+        environments; to move it, download a backup here and restore it in the other environment.
+      </p>
+    );
   return (
     <p className="small muted" style={{ margin: 0 }}>
       This backs up the data of <span className="mono">{env.origin}</span>
