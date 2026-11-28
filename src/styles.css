@@ -473,3 +473,6 @@ table.t.cmp-table th { background: var(--bg-2); }
 .safety-line.marginal { color: var(--marginal); }
 .safety-line.fail { color: var(--fail); font-weight: 600; }
 .marginal-text { color: var(--marginal); }
+
+.unit-locked { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); cursor: help; }
+.unit-locked .ico { width: 12px; height: 12px; color: var(--text-3); }

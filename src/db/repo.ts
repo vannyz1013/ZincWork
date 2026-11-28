@@ -367,14 +367,59 @@ export async function createMetric(
   return m;
 }
 
-export async function updateMetric(key: string, patch: Partial<Omit<MetricDef, 'key' | 'builtin'>>, db = getDB()) {
-  await db.metrics.update(key, patch);
+export interface MetricUsage {
+  results: number;
+  specs: number;
+  predictions: number;
+  total: number;
 }
 
-/** A metric can be removed only if no result or spec uses it. */
+/** Records whose stored numbers are expressed in this metric's unit. */
+export async function metricUsage(key: string, db = getDB()): Promise<MetricUsage> {
+  const [results, specs, predictions] = await Promise.all([
+    db.results.where('metricKey').equals(key).count(),
+    db.specs.where('metricKey').equals(key).count(),
+    db.predictions.where('metricKey').equals(key).count(),
+  ]);
+  return { results, specs, predictions, total: results + specs + predictions };
+}
+
+export function describeUsage(u: MetricUsage): string {
+  return [
+    u.results ? `${u.results} result${u.results > 1 ? 's' : ''}` : '',
+    u.specs ? `${u.specs} spec${u.specs > 1 ? 's' : ''}` : '',
+    u.predictions ? `${u.predictions} prediction${u.predictions > 1 ? 's' : ''}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * Update a metric's definition. Its unit cannot change while results, specs or
+ * predictions use it: their numbers are stored in that unit, so a new unit would
+ * silently change what every one of them means (10 V/µs would become 10 V/s).
+ * Name, SI-prefix display and direction stay editable.
+ */
+export async function updateMetric(key: string, patch: Partial<Omit<MetricDef, 'key' | 'builtin'>>, db = getDB()) {
+  await db.transaction('rw', [db.metrics, db.results, db.specs, db.predictions], async () => {
+    const m = await db.metrics.get(key);
+    if (!m) throw new Error(`Unknown metric “${key}”`);
+    if (patch.unit !== undefined && patch.unit.trim() !== m.unit) {
+      const u = await metricUsage(key, db);
+      if (u.total > 0)
+        throw new Error(
+          `The unit of ${m.name} is locked: ${describeUsage(u)} store values in ${m.unit || 'its unit'}. Changing it would change what they mean. Create a new metric for the other unit.`,
+        );
+      patch = { ...patch, unit: patch.unit.trim() };
+    }
+    await db.metrics.update(key, patch);
+  });
+}
+
+/** A metric can be removed only if no result, spec or prediction uses it. */
 export async function removeMetric(key: string, db = getDB()): Promise<void> {
-  const used = (await db.results.where('metricKey').equals(key).count()) + (await db.specs.where('metricKey').equals(key).count());
-  if (used > 0) throw new Error(`Metric is used by ${used} result(s)/spec(s)`);
+  const u = await metricUsage(key, db);
+  if (u.total > 0) throw new Error(`Metric is used by ${describeUsage(u)}`);
   await db.metrics.delete(key);
 }
 

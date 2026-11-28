@@ -148,6 +148,7 @@ function MetricLibrary() {
     const m = new Map<string, number>();
     for (const r of await db.results.toArray()) m.set(r.metricKey, (m.get(r.metricKey) ?? 0) + 1);
     for (const s of await db.specs.toArray()) m.set(s.metricKey, (m.get(s.metricKey) ?? 0) + 1);
+    for (const p of await db.predictions.toArray()) m.set(p.metricKey, (m.get(p.metricKey) ?? 0) + 1);
     return m;
   }, []);
   const [name, setName] = useState('');
@@ -181,7 +182,16 @@ function MetricLibrary() {
                   <div className="faint tiny mono">{m.key}</div>
                 </td>
                 <td style={{ width: 110 }}>
-                  <EditText className="mono" value={m.unit} onSave={(u) => attempt(() => updateMetric(m.key, { unit: u }))} />
+                  {(usage?.get(m.key) ?? 0) > 0 ? (
+                    <span
+                      className="mono unit-locked"
+                      title={`Locked: ${usage?.get(m.key)} result(s), spec(s) or prediction(s) store values in this unit. Changing it would change what they mean — create a new metric for another unit.`}
+                    >
+                      {m.unit || '—'} <Icon name="lock" />
+                    </span>
+                  ) : (
+                    <EditText className="mono" value={m.unit} onSave={(u) => attempt(() => updateMetric(m.key, { unit: u }))} ariaLabel={`${m.name} unit`} />
+                  )}
                 </td>
                 <td>
                   <input type="checkbox" checked={m.si} aria-label="Use SI prefixes" onChange={(e) => attempt(() => updateMetric(m.key, { si: e.target.checked }))} />

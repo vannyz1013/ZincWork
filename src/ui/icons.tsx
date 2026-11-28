@@ -25,6 +25,7 @@ const P: Record<string, string> = {
   menu: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11',
   chevron: 'M6 3.5L10.5 8 6 12.5',
   check: 'M3 8.5l3 3 7-7',
+  lock: 'M4 7.5h8v6H4zM5.5 7.5V5.5a2.5 2.5 0 015 0v2',
   attach: 'M10.5 5L6 9.5a1.4 1.4 0 002 2l5-5a2.8 2.8 0 00-4-4L4 7.5a4.2 4.2 0 006 6l3.5-3.5',
   download: 'M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10',
   upload: 'M8 10.5v-8M4.5 6L8 2.5 11.5 6M3 13.5h10',
