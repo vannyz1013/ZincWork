@@ -13,6 +13,7 @@
  */
 import type { MetricDef, Result } from '../types';
 import { reconcileManualCondition } from '../corners';
+import { conventionIssue } from '../conventions';
 import { formatCondition, hasCornerInfo, mergeFields, reconcileCondition, type CornerFields } from './conditions';
 import { MetricMatcher, metricDim, normName, type MappingRule, type NameMatch, type Take } from './mapping';
 import { fieldsFromFileName, type ParsedSource, type RawRecord } from './parsers';
@@ -308,6 +309,9 @@ export function buildPlan(input: PlanInput): ImportPlan {
       if (conv.assumed && metric.si && metric.unit) row.issues.push({ level: 'info', code: 'assumed', text: `No unit stated — read as ${metric.unit}` });
       if (conv.value < 0 && (dim === 'power' || dim === 'current') && !rule?.abs)
         row.issues.push({ level: 'warn', code: 'negative', text: 'Negative — SPICE reports supply current as negative; set “use magnitude” in the mapping if that is the case' });
+      const rejection = conventionIssue(metric, conv.value);
+      if (rejection && !rule?.abs)
+        row.issues.push({ level: 'warn', code: 'rejection-sign', text: `${rejection} If the simulator reports it as a gain, set “use magnitude” in the mapping.` });
       if (conv.value <= 0 && (dim === 'freq' || dim === 'time'))
         row.issues.push({ level: 'warn', code: 'nonpositive', text: `${metric.name} ≤ 0 is unusual` });
     }

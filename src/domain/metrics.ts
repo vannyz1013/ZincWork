@@ -13,8 +13,9 @@ export const BUILTIN_METRICS: MetricDef[] = [
   { key: 'offset', name: 'Offset (σ)', unit: 'V', si: true, direction: 'min', description: 'Input-referred offset, 1σ Monte Carlo' },
   { key: 'slew_rate', name: 'Slew rate', unit: 'V/µs', si: false, direction: 'max', description: '' },
   { key: 'settling', name: 'Settling time', unit: 's', si: true, direction: 'min', description: '' },
-  { key: 'cmrr', name: 'CMRR', unit: 'dB', si: false, direction: 'max', description: '' },
-  { key: 'psrr', name: 'PSRR', unit: 'dB', si: false, direction: 'max', description: '' },
+  // Rejection ratios: POSITIVE dB, higher is better (see conventions.ts). A tool that prints −80 dB means 80 dB here.
+  { key: 'cmrr', name: 'CMRR', unit: 'dB', si: false, direction: 'max', description: 'Common-mode rejection as a positive number of dB (80 dB = common-mode gain 10 000× below differential gain). Higher is better; record 80, not −80.' },
+  { key: 'psrr', name: 'PSRR', unit: 'dB', si: false, direction: 'max', description: 'Power-supply rejection as a positive number of dB (supply-to-output gain referred to the input). Higher is better; record 60, not −60.' },
   { key: 'swing', name: 'Output swing', unit: 'V', si: true, direction: 'max', description: 'Peak-to-peak output range' },
   { key: 'area', name: 'Area', unit: 'µm²', si: false, direction: 'min', description: 'Active / layout area' },
   { key: 'tempco', name: 'Temp. coefficient', unit: 'ppm/°C', si: false, direction: 'min', description: '' },

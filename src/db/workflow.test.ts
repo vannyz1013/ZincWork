@@ -63,7 +63,7 @@ describe('full engineering workflow', () => {
     await spec('phase_margin', 'min', 60, null, ea.id);
     await spec('power', 'max', null, 200e-6);
     await spec('vout', 'range', 1.75, 1.85, null, 'should');
-    await spec('psrr', 'max', null, -40, pass.id); // other block: must not apply to EA
+    await spec('psrr', 'min', 40, null, pass.id); // other block: must not apply to EA (positive-rejection convention)
 
     // ── Revisions with a branch
     const r1 = await createRevision({ projectId: p.id, blockId: ea.id, title: 'Baseline', params: [{ name: 'Cc', value: '1p' }] }, db);

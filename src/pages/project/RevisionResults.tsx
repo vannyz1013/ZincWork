@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import { getDB } from '../../db/db';
 import { removeResult, upsertResult } from '../../db/repo';
 import { describeTarget, specsForBlock } from '../../domain/compliance';
+import { conventionIssue } from '../../domain/conventions';
 import { cornerKey, describeReconciliation, reconcileManualCondition } from '../../domain/corners';
 import { buildCornerMatrix, cornerSubLabel, groupColumns, type MatrixCell, type MatrixColumn, type MatrixRow } from '../../domain/matrix';
 import type { MetricDef, Result, ResultSource, Revision, SimRun } from '../../domain/types';
@@ -89,6 +90,8 @@ function cellTitle(row: MatrixRow, col: MatrixColumn, cell: MatrixCell | undefin
   const head = `${m.name} @ ${col.label || 'no condition'}`;
   if (!cell) return `${head}\nnot recorded`;
   const lines = [head, fmtMetric(cell.value, m, 4)];
+  const conv = conventionIssue(m, cell.value);
+  if (conv) lines.push(`⚠ ${conv}`);
   if (cell.margin !== null) lines.push(`spec margin ${fmtPct(cell.margin)} (${cell.specs.map((s) => describeTarget(s, m) + (s.condition ? ` @ ${s.condition}` : '')).join(', ')})`);
   if (isWorst) lines.push(row.worstBasis === 'spec' ? 'worst corner (smallest spec margin)' : `worst corner (${m.direction === 'max' ? 'lowest' : 'highest'} value)`);
   if (cell.conflict) lines.push(`⚠ ${cell.results.length} results disagree: ${cell.results.map((r) => fmtMetric(r.value, m, 4)).join(', ')} — showing ${cell.shown?.source === 'hand-calc' ? 'the hand calculation' : 'the newest simulated / measured one'}`);
@@ -336,7 +339,23 @@ function RecordsTable({
                     />
                   </td>
                   <td className="r" style={{ width: 150 }}>
-                    <QuantityInput className="inline" value={r.value} metric={m} onSave={(v) => (v === null ? attempt(() => removeResult(r.id)) : saveRow(r, { value: v }))} ariaLabel={`${m?.name} value`} />
+                    <QuantityInput
+                      className="inline"
+                      value={r.value}
+                      metric={m}
+                      onSave={(v) => {
+                        if (v === null) return void attempt(() => removeResult(r.id));
+                        const w = conventionIssue(m, v);
+                        if (w) toast(w, true);
+                        void saveRow(r, { value: v });
+                      }}
+                      ariaLabel={`${m?.name} value`}
+                    />
+                    {conventionIssue(m, r.value) && (
+                      <div className="tiny t-warn" title={conventionIssue(m, r.value)!}>
+                        sign? see convention
+                      </div>
+                    )}
                   </td>
                   <td className="hide-sm">
                     <Select className="small" value={r.source} options={SOURCES} onChange={(source) => saveRow(r, { source })} ariaLabel="Source" />
@@ -376,6 +395,8 @@ function RecordsTable({
                     placeholder={`value ${metrics.get(metricForNew)?.unit ?? ''}`}
                     onSave={(v) => {
                       if (v === null) return;
+                      const w = conventionIssue(metrics.get(metricForNew), v);
+                      if (w) toast(w, true);
                       const condition = reconcile(newCond);
                       warnDuplicate(metricForNew, condition);
                       void attempt(async () => {

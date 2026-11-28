@@ -7,6 +7,7 @@ import { dirArrow } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { attempt, Card, ConfirmButton, EditText, Empty, QuantityInput, Select } from '../../ui/primitives';
 import { specProblem } from '../../domain/compliance';
+import { metricDescription, specConventionIssue } from '../../domain/conventions';
 import { useProject } from './context';
 
 const KINDS: { value: SpecKind; label: string }[] = [
@@ -85,6 +86,11 @@ export function Specs() {
                         {problem && (
                           <div className="tiny" style={{ color: 'var(--fail)' }}>
                             {problem} — not evaluated
+                          </div>
+                        )}
+                        {specConventionIssue(m, s) && (
+                          <div className="tiny t-warn" title={m ? metricDescription(m) : undefined}>
+                            {specConventionIssue(m, s)}
                           </div>
                         )}
                       </td>

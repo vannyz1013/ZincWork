@@ -63,6 +63,7 @@ Shared across modules: generic **links** (any entity ↔ any entity, across proj
 - `corners.ts`: condition semantics. `conditionMatches` (a spec's partial condition vs a result's corner, field by field — `3V` never selects 3.3 V, `27°C` never 127 °C), `sameCorner`, `resolveNominal`, corner ordering.
 - `matrix.ts` / `compare.ts`: the corner × metric matrix and the corner-aware revision comparison (patterns and one-line summaries).
 - `params.ts` / `prediction.ts`: revision parameters as sheet inputs (`@Cc`, SI; anything that is not one quantity is refused), prediction unit conversion (a unitless line is SI) and the prediction-vs-simulation check. `runContext.ts`: testbench context of runs and when two runs are not comparable.
+- `conventions.ts`: conventions the judgments rely on. **PSRR and CMRR are positive rejection in dB, higher is better** (record 80 dB, not −80 dB): spec margins, worst corner, Pareto rank, revision verdicts and prediction labels all assume it. Negative values are flagged in the import preview, on manual entry, on specs and in the predict dialog — never rewritten; *use magnitude* in a mapping preset converts gain-style output explicitly.
 - `pareto.ts`: non-dominated sorting over any number of objectives, respecting each metric's better direction.
 - `expr.ts`: calculation-sheet evaluator. SPICE suffixes, `a || b` parallel, `db()`, constants `kB q eps0`, `@name` revision parameters. A hand-written parser, never `eval`.
 - `diff.ts`: parameter diffs and metric deltas between revisions; lineage and cycle guard.

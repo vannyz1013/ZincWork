@@ -13,6 +13,7 @@ import { createPrediction, removePrediction, updatePrediction } from '../../db/p
 import type { SheetLine } from '../../domain/expr';
 import type { ParamValue } from '../../domain/params';
 import { checkPrediction, sheetDrift, sheetToMetric, type PredictionCheck } from '../../domain/prediction';
+import { conventionIssue } from '../../domain/conventions';
 import { MetricMatcher } from '../../domain/sim/mapping';
 import type { MetricDef, Note, Prediction, Revision } from '../../domain/types';
 import { formatQuantity } from '../../domain/units';
@@ -127,6 +128,7 @@ export function PredictModal({
             )}
           </div>
         )}
+        {metric && conv?.ok && conventionIssue(metric, conv.value) && <div className="small t-warn">{conventionIssue(metric, conv.value)}</div>}
         <p className="tiny faint">
           The value is stored as it is now. Editing the sheet later does not change it — the revision page shows when the sheet has moved on.
         </p>

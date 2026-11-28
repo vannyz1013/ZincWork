@@ -6,6 +6,7 @@ import { getDB, TABLE_NAMES } from '../db/db';
 import { seedDemo } from '../db/demo';
 import { checkIntegrity, createMetric, ensureBuiltinMetrics, removeMetric, updateMetric } from '../db/repo';
 import { createPreset, removePreset, updatePreset } from '../db/simruns';
+import { metricDescription } from '../domain/conventions';
 import { SIMULATORS } from '../domain/sim/parsers';
 import type { MappingPreset, MappingPresetRule, MetricDirection, SimulatorKind } from '../domain/types';
 import { useDocTitle, useMetrics } from '../ui/data';
@@ -179,6 +180,7 @@ function MetricLibrary() {
               <tr key={m.key}>
                 <td>
                   <EditText value={m.name} onSave={(n) => n.trim() && attempt(() => updateMetric(m.key, { name: n.trim() }))} />
+                  {metricDescription(m) && <div className="tiny faint">{metricDescription(m)}</div>}
                   <div className="faint tiny mono">{m.key}</div>
                 </td>
                 <td style={{ width: 110 }}>
