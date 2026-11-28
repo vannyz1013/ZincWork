@@ -511,7 +511,7 @@ function OriginNote() {
   return (
     <p className="small muted" style={{ margin: 0 }}>
       This backs up the data of <span className="mono">{env.origin}</span>
-      {env.env === 'real' ? ' — your real-data origin.' : <> — not your real-data origin (<span className="mono">{REAL_DATA_ORIGIN}</span>). {env.detail}</>} Each browser origin has its own database; to move data, download a backup here and restore it on the other origin.
+      {env.env === 'real' ? ' — your real-data origin.' : <> — not your real-data origin (<span className="mono">{REAL_DATA_ORIGIN}</span>).</>} Each browser origin has its own database; to move data, download a backup here and restore it on the other origin.
     </p>
   );
 }
