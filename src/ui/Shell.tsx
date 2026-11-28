@@ -7,6 +7,7 @@ import { SearchPalette } from './entity';
 import { SafetyStatus } from './SafetyStatus';
 import { Toasts } from './primitives';
 import { ErrorBoundary } from './ErrorBoundary';
+import { BrandMark } from './BrandMark';
 
 const LAST_PROJECT_KEY = 'zincwork.lastProject';
 
@@ -61,10 +62,12 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className={`shell ${drawer ? 'drawer' : ''}`} onClick={(e) => drawer && e.target === e.currentTarget && setDrawer(false)}>
       <aside className="side" aria-label="Navigation">
         <Link to="/" className="brand">
-          <div className="brand-mark">Zn</div>
-          <div>
-            <div className="brand-name">ZincWork</div>
-            <div className="brand-sub">analog design workspace</div>
+          <BrandMark />
+          <div className="brand-text">
+            <div className="brand-name">
+              zinc<span className="brand-work">work</span>
+            </div>
+            <div className="brand-sub">analog ic design workspace</div>
           </div>
         </Link>
 

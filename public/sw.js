@@ -2,7 +2,7 @@
  * Navigations: network first, fall back to the cached shell.
  * Same-origin assets: cache first (Vite assets are content-hashed).
  * User data never passes through here; it lives in IndexedDB. */
-const CACHE = 'zincwork-shell-v1';
+const CACHE = 'zincwork-shell-v2';
 const SHELL = ['./', './index.html', './icon.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

@@ -10,6 +10,7 @@ import { Icon } from '../ui/icons';
 import { attempt, Card, Empty, Modal, StatusBadge } from '../ui/primitives';
 import { fmtDate, relTime } from '../ui/format';
 import { useDocTitle } from '../ui/data';
+import { BrandMark } from '../ui/BrandMark';
 
 type Filter = 'active' | 'completed' | 'archived' | 'all';
 
@@ -253,9 +254,7 @@ function FirstRun({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="card" style={{ maxWidth: 720, margin: '6vh auto 0', padding: '28px 32px' }}>
       <div className="row" style={{ gap: 12, marginBottom: 14 }}>
-        <div className="brand-mark" style={{ width: 36, height: 36, fontSize: 14 }}>
-          Zn
-        </div>
+        <BrandMark size={40} />
         <div>
           <h1>Welcome to ZincWork</h1>
           <div className="muted">A private workspace for the reasoning behind your analog designs.</div>

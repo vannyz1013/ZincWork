@@ -24,6 +24,7 @@
   --marginal-soft: rgba(227, 179, 79, 0.14);
   --fail-soft: rgba(240, 113, 106, 0.14);
   --info-soft: rgba(121, 167, 240, 0.14);
+  --brand: #8b7a62;
   --radius: 6px;
   --radius-lg: 10px;
   --shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
@@ -129,16 +130,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
   min-height: 0; overflow-y: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; }
-.brand-mark {
-  width: 28px; height: 28px; border-radius: 6px;
-  display: grid; place-items: center;
-  background: linear-gradient(135deg, #8d99a3, #4f5961);
-  color: #0d1012; font: 700 12px/1 var(--mono); letter-spacing: -0.04em;
-  position: relative;
-}
-.brand-mark::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.brand-name { font-weight: 650; letter-spacing: -0.01em; }
-.brand-sub { font-size: 10.5px; color: var(--text-3); line-height: 1.1; }
+.brand-mark { flex: none; display: block; }
+.brand-text { border-left: 1px solid var(--line-2); padding-left: 10px; min-width: 0; }
+.brand-name { font-family: 'Sora', var(--font); font-weight: 700; font-size: 18px; line-height: 1.05; letter-spacing: -0.035em; color: var(--text); }
+.brand-work { color: var(--brand); }
+.brand-sub { font-size: 7px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-2); line-height: 1.2; margin-top: 3px; white-space: nowrap; }
 .nav { padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; }
 .nav-label { padding: 14px 10px 4px; }
 .nav a, .nav button.navbtn {
