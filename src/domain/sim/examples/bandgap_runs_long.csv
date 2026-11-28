@@ -1,0 +1,15 @@
+# Bandgap reference, corner runs (one row per measurement)
+# simulator: spectre
+run,corner,metric,value,unit
+1,tt_27c_1v8,vref,1.2003,V
+1,tt_27c_1v8,tc,8.4,ppm/C
+1,tt_27c_1v8,iq,11.8,uA
+1,tt_27c_1v8,psrr_dc,62.1,dB
+2,ss_125c_1v62,vref,1.1961,V
+2,ss_125c_1v62,tc,11.9,ppm/C
+2,ss_125c_1v62,iq,10.9,uA
+2,ss_125c_1v62,psrr_dc,58.4,dB
+3,ff_m40c_1v98,vref,1.2047,V
+3,ff_m40c_1v98,tc,9.7,ppm/C
+3,ff_m40c_1v98,iq,13.1,uA
+3,ff_m40c_1v98,psrr_dc,64.0,dB

@@ -7,7 +7,8 @@ import { getDB, TABLE_NAMES, type TableName, type ZincDB } from './db';
 import { checkIntegrity, ensureBuiltinMetrics } from './repo';
 
 export const BACKUP_FORMAT = 'zincwork-backup';
-export const BACKUP_VERSION = 1;
+/** 2 = M2 (simulation runs, mapping presets). Version-1 files restore unchanged. */
+export const BACKUP_VERSION = 2;
 
 interface SerializedAttachment {
   [k: string]: unknown;
@@ -78,6 +79,8 @@ const REQUIRED: Record<TableName, Record<string, FieldKind>> = {
   links: { fromType: 'string', fromId: 'string', toType: 'string', toId: 'string' },
   attachments: { ownerType: 'string', ownerId: 'string', name: 'string', blob: 'object' },
   activity: { at: 'number', summary: 'string' },
+  simRuns: { projectId: 'string', blockId: 'string', revisionId: 'string', name: 'string', corners: 'array', replaced: 'array', sources: 'array' },
+  mappingPresets: { name: 'string', rules: 'array' },
 };
 
 function kindOf(v: unknown): FieldKind | 'other' {

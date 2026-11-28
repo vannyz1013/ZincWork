@@ -97,6 +97,9 @@ export function Shell({ children }: { children: ReactNode }) {
               <NavLink to={`${P}/specs`}>
                 <Icon name="spec" /> Specifications
               </NavLink>
+              <NavLink to={`${P}/import`}>
+                <Icon name="upload" /> Import simulation
+              </NavLink>
               <NavLink to={`/tradeoffs?project=${project.id}`} className={() => ''}>
                 <Icon name="tradeoff" /> Compare revisions
               </NavLink>

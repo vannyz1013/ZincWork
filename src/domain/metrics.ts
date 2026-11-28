@@ -19,6 +19,8 @@ export const BUILTIN_METRICS: MetricDef[] = [
   { key: 'area', name: 'Area', unit: 'µm²', si: false, direction: 'min', description: 'Active / layout area' },
   { key: 'tempco', name: 'Temp. coefficient', unit: 'ppm/°C', si: false, direction: 'min', description: '' },
   { key: 'vout', name: 'Output voltage', unit: 'V', si: true, direction: 'none', description: '' },
+  // Added in M2 (appended so existing order values stay stable).
+  { key: 'bandwidth', name: 'Bandwidth (−3 dB)', unit: 'Hz', si: true, direction: 'max', description: 'Closed- or open-loop −3 dB frequency' },
 ].map((m, i) => ({ ...m, builtin: true, order: i }) as MetricDef);
 
 export function slugMetricKey(name: string): string {

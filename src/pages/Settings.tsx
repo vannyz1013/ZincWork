@@ -5,10 +5,12 @@ import { backupFileName, exportBackup, restoreBackup, validateBackup, type Backu
 import { getDB, TABLE_NAMES } from '../db/db';
 import { seedDemo } from '../db/demo';
 import { checkIntegrity, createMetric, ensureBuiltinMetrics, removeMetric, updateMetric } from '../db/repo';
-import type { MetricDirection } from '../domain/types';
+import { createPreset, removePreset, updatePreset } from '../db/simruns';
+import { SIMULATORS } from '../domain/sim/parsers';
+import type { MappingPreset, MappingPresetRule, MetricDirection, SimulatorKind } from '../domain/types';
 import { useDocTitle, useMetrics } from '../ui/data';
 import { Icon } from '../ui/icons';
-import { attempt, Card, DangerButton, EditText, Modal, Select, toast } from '../ui/primitives';
+import { attempt, Card, ConfirmButton, DangerButton, EditText, Modal, Select, toast } from '../ui/primitives';
 
 const LAST_BACKUP = 'zincwork.lastBackup';
 const THEME = 'zincwork.theme';
@@ -32,6 +34,7 @@ export function Settings() {
         <div className="stack loose">
           <Backup />
           <MetricLibrary />
+          <MappingPresets />
         </div>
         <div className="stack">
           <Appearance />
@@ -363,5 +366,121 @@ function Maintenance() {
         </div>
       </div>
     </Card>
+  );
+}
+
+/** Saved measurement-name → metric mappings, one per simulator / testbench convention. */
+function MappingPresets() {
+  const presets = useLiveQuery(() => getDB().mappingPresets.orderBy('name').toArray(), []);
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <Card
+      title="Import mapping presets"
+      icon="upload"
+      flush
+      actions={
+        <button className="btn ghost sm" onClick={() => attempt(async () => setOpen((await createPreset({ name: 'New preset', simulator: '', rules: [] })).id))}>
+          <Icon name="plus" /> Preset
+        </button>
+      }
+    >
+      {!presets?.length ? (
+        <div className="empty small">
+          Presets remember how a testbench names its measurements (e.g. <span className="mono">ugf_ss → GBW</span>, <span className="mono">i_vdd</span> in µA, magnitude). Save one from the
+          import preview, or create one here. Common names (gain, ugf, pm, psrr, idd…) are recognised without a preset.
+        </div>
+      ) : (
+        <div className="list">
+          {presets.map((p) => (
+            <PresetRow key={p.id} p={p} open={open === p.id} toggle={() => setOpen(open === p.id ? null : p.id)} />
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function PresetRow({ p, open, toggle }: { p: MappingPreset; open: boolean; toggle: () => void }) {
+  const { list, map } = useMetrics();
+  const [src, setSrc] = useState('');
+  const [key, setKey] = useState('');
+  const save = (rules: MappingPresetRule[]) => attempt(() => updatePreset(p.id, { rules }));
+  return (
+    <div style={{ borderBottom: '1px solid var(--line)' }}>
+      <div className="list-item small" style={{ borderBottom: 0 }}>
+        <button className="btn ghost sm icon" aria-label={open ? 'Collapse' : 'Expand'} onClick={toggle}>
+          <Icon name="chevron" className={open ? 'rot90' : ''} />
+        </button>
+        <span className="grow">
+          <EditText value={p.name} onSave={(name) => name.trim() && attempt(() => updatePreset(p.id, { name }))} ariaLabel="Preset name" />
+        </span>
+        <Select<SimulatorKind | ''>
+          className="small"
+          value={p.simulator}
+          ariaLabel="Simulator"
+          options={[{ value: '', label: 'any simulator' }, ...SIMULATORS.map((s) => ({ value: s, label: s }))]}
+          onChange={(simulator) => attempt(() => updatePreset(p.id, { simulator }))}
+        />
+        <span className="faint num">{p.rules.length} rules</span>
+        <ConfirmButton className="btn ghost sm danger" confirmText="Delete preset?" onConfirm={() => attempt(() => removePreset(p.id), 'Preset deleted')}>
+          <Icon name="trash" />
+        </ConfirmButton>
+      </div>
+      {open && (
+        <table className="t">
+          <thead>
+            <tr>
+              <th>Source name (* = any)</th>
+              <th>Metric</th>
+              <th>Unit</th>
+              <th>Options</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {p.rules.map((r, i) => (
+              <tr key={`${r.source}-${i}`}>
+                <td className="mono small">{r.source}</td>
+                <td className="small">{r.metricKey === null ? <span className="faint">ignored</span> : (map.get(r.metricKey)?.name ?? <span className="t-err">{r.metricKey} (missing)</span>)}</td>
+                <td className="mono small">{r.unit ?? ''}</td>
+                <td className="small faint">{[r.take && r.take !== 'value' ? `use ${r.take}` : '', r.abs ? 'magnitude' : ''].filter(Boolean).join(', ')}</td>
+                <td>
+                  <button className="btn ghost sm icon" aria-label="Remove rule" onClick={() => save(p.rules.filter((_, j) => j !== i))}>
+                    <Icon name="close" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+            <tr>
+              <td>
+                <input className="small mono w-full" placeholder="e.g. ugf_* " value={src} onChange={(e) => setSrc(e.target.value)} aria-label="New rule source name" />
+              </td>
+              <td colSpan={3}>
+                <form
+                  className="row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!src.trim()) return;
+                    void save([...p.rules, { source: src.trim(), metricKey: key === '' ? null : key }]);
+                    setSrc('');
+                  }}
+                >
+                  <select className="small" value={key} onChange={(e) => setKey(e.target.value)} aria-label="New rule metric">
+                    <option value="">ignore</option>
+                    {list.map((m) => (
+                      <option key={m.key} value={m.key}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="btn sm" type="submit">Add rule</button>
+                </form>
+              </td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

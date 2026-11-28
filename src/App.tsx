@@ -11,6 +11,7 @@ import { IssuePage, Issues } from './pages/project/Issues';
 import { DecisionPage, Decisions } from './pages/project/Decisions';
 import { ReviewPage, Reviews } from './pages/project/Reviews';
 import { History } from './pages/project/History';
+import { ImportPage } from './pages/project/Import';
 import { NotePage } from './pages/project/NotePage';
 import { FailureLibrary, FailurePage } from './pages/Failures';
 import { Tradeoff } from './pages/Tradeoff';
@@ -37,6 +38,7 @@ export function App() {
             <Route path="reviews" element={<Reviews />} />
             <Route path="reviews/:rvid" element={<ReviewPage />} />
             <Route path="history" element={<History />} />
+            <Route path="import" element={<ImportPage />} />
           </Route>
           <Route path="/failures" element={<FailureLibrary />} />
           <Route path="/failures/:fid" element={<FailurePage />} />

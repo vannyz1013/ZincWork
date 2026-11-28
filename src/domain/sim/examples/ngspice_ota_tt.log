@@ -1,0 +1,47 @@
+******
+** ngspice-42 : Circuit level simulation program
+** The U. C. Berkeley CAD Group
+** Copyright 1985-1994, Regents of the University of California.
+** Copyright 2001-2023, The ngspice team.
+** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html
+** Creation Date: Thu Sep 28 21:11:52 UTC 2023
+******
+
+Batch mode
+
+Comments and warnings go to log-file: ota_tt.log
+
+Circuit: * two-stage miller ota, gf180mcu 3.3 v, cl = 2 pf
+
+Date: Fri Nov 20 14:02:11 2026
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Note: No compatibility mode selected!
+
+No. of Data Rows : 201
+
+  Measurements for AC Analysis
+
+dc_gain             =  7.812440e+01
+ugf                 =  2.081130e+07
+pm                  =  6.153000e+01 at=  2.081130e+07
+gm_db               =  1.420000e+01 at=  6.312000e+07
+cmrr                =  9.240000e+01
+Error: measure  f3db  (WHEN) : out of interval
+ meas ac f3db when vdb(out)=75.12 fall=1 failed!
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+No. of Data Rows : 1012
+
+  Measurements for Transient Analysis
+
+sr_rise             =  1.124000e+07 targ=  2.334000e-07 trig=  1.443000e-07
+sr_fall             =  1.051000e+07 targ=  7.412000e-07 trig=  6.461000e-07
+tsettle             =  4.210000e-08 targ=  1.042100e-06 trig=  1.000000e-06
+i_vdd               = -1.425000e-04 from=  0.000000e+00 to=  1.000000e-05
+pwr                 =  4.702500e-04 from=  0.000000e+00 to=  1.000000e-05
+
+Total analysis time (seconds) = 0.412
+Total elapsed time (seconds) = 0.538

@@ -7,7 +7,7 @@ import { EntityLink } from '../../ui/entity';
 import { Card, Empty } from '../../ui/primitives';
 import { useProject } from './context';
 
-const ACTION_TONE: Record<string, string> = { created: 'accent', status: 'info', deleted: 'fail', linked: '', updated: '' };
+const ACTION_TONE: Record<string, string> = { created: 'accent', status: 'info', deleted: 'fail', linked: '', updated: '', import: 'info' };
 
 export function History() {
   const { g } = useProject();

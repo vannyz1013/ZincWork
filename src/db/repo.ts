@@ -107,7 +107,8 @@ function projectIdOf(type: EntityType, e: object): ID | null {
   return ((e as { projectId?: ID }).projectId ?? null) as ID | null;
 }
 
-async function log(db: ZincDB, a: Omit<Activity, 'id' | 'at'>): Promise<void> {
+/** Append to the project history (call inside a transaction that includes `activity`). */
+export async function log(db: ZincDB, a: Omit<Activity, 'id' | 'at'>): Promise<void> {
   const at = now();
   if (a.action === 'updated') {
     // Coalesce bursts of edits to one entity into a single history entry.
@@ -216,6 +217,7 @@ async function collectAndDelete(db: ZincDB, type: EntityType, id: ID, doomed: En
         for (const r of rows) if (!doomed.some((d) => d.type === t && d.id === r.id)) await collectAndDelete(db, t, r.id, doomed);
       }
       await db.results.where('projectId').equals(id).delete();
+      await db.simRuns.where('projectId').equals(id).delete();
       await db.attachments.where('projectId').equals(id).delete();
       // Failure knowledge outlives the project it came from.
       await db.failures.where('originProjectId').equals(id).modify({ originProjectId: null });
@@ -233,6 +235,7 @@ async function collectAndDelete(db: ZincDB, type: EntityType, id: ID, doomed: En
     case 'revision': {
       const rev = await db.revisions.get(id);
       await db.results.where('revisionId').equals(id).delete();
+      await db.simRuns.where('revisionId').equals(id).delete();
       // Re-parent children onto the deleted revision's parent to keep lineage.
       await db.revisions.where('parentId').equals(id).modify({ parentId: rev?.parentId ?? null });
       await db.notes.where('revisionId').equals(id).modify({ revisionId: null });
@@ -544,11 +547,23 @@ export async function checkIntegrity(db = getDB()): Promise<string[]> {
     need(!x.parentId || !!parent, `revision ${x.id} → missing parent`);
     need(!parent || parent.blockId === x.blockId, `revision ${x.id} → parent belongs to another block`);
   }
+  const runs = new Map((await db.simRuns.toArray()).map((r) => [r.id, r]));
+  for (const x of runs.values()) {
+    const rev = revisions.get(x.revisionId);
+    need(hasP(x.projectId), `run ${x.id} → missing project`);
+    need(!!rev, `run ${x.id} → missing revision`);
+    need(!rev || (rev.projectId === x.projectId && rev.blockId === x.blockId), `run ${x.id} → revision belongs to another block or project`);
+  }
   for (const x of await db.results.toArray()) {
     const rev = revisions.get(x.revisionId);
     need(!!rev, `result ${x.id} → missing revision`);
     need(!rev || rev.projectId === x.projectId, `result ${x.id} → project differs from its revision`);
     need(metrics.has(x.metricKey), `result ${x.id} → unknown metric ${x.metricKey}`);
+    if (x.runId) {
+      const run = runs.get(x.runId);
+      need(!!run, `result ${x.id} → missing run ${x.runId}`);
+      need(!run || run.revisionId === x.revisionId, `result ${x.id} → run belongs to another revision`);
+    }
   }
   for (const x of await db.specs.toArray()) {
     need(hasP(x.projectId), `spec ${x.id} → missing project`);

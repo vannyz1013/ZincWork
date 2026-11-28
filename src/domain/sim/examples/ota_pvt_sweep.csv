@@ -1,0 +1,11 @@
+# Two-stage OTA, PVT sweep (post-processed from ngspice runs)
+# simulator: ngspice
+# date: 2026-11-20T14:05:00
+corner,temp,vdd,dc_gain (dB),gbw (MHz),pm (deg),power (uW),sr_rise (V/us),vn_1k (nV/rtHz),notes
+tt,27,3.3,78.1,20.8,61.5,470,11.2,27.1,
+ss,125,3.0,74.6,16.9,57.2,455,8.9,31.4,hot slow
+ff,-40,3.6,81.0,25.6,64.8,512,13.9,24.0,
+ss,-40,3.0,77.9,failed,59.0,431,9.6,25.2,ugf meas did not converge
+ff,125,3.6,75.8,23.0,60.1,540,12.4,29.8,
+fs,27,3.3,78.0,20.5,60.9,468,11.0,27.3,
+sf,27,3.3,78.2,21.0,62.0,472,11.4,27.0,

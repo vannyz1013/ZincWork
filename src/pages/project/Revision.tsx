@@ -1,15 +1,18 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
+import { getDB } from '../../db/db';
+import { removeSimRun, updateSimRun } from '../../db/simruns';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { create, createRevision, remove, removeResult, setRevisionParent, update, upsertResult } from '../../db/repo';
 import { describeTarget } from '../../domain/compliance';
 import { diffParams, metricDeltas } from '../../domain/diff';
-import { parseResultsPaste } from '../../domain/paste';
 import type { DesignParam, Result, ResultSource, Revision, RevisionStatus } from '../../domain/types';
 import { evaluateRevision, useDocTitle } from '../../ui/data';
 import { AttachmentsPanel, LinksPanel } from '../../ui/entity';
 import { dirArrow, fmtDate, fmtMetric, fmtPct } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { attempt, Card, ConfirmButton, EditArea, EditText, Empty, Modal, QuantityInput, Select, StatusBadge, StatusSelect, toast } from '../../ui/primitives';
+import type { SimRun } from '../../domain/types';
 import { useProject } from './context';
 import { NotesList } from './Design';
 import { ComplianceDots } from './Overview';
@@ -113,6 +116,7 @@ export function RevisionPage() {
 
           <Compliance rev={rev} />
           <Results rev={rev} />
+          <SimRuns rev={rev} />
           {parent && <VsParent rev={rev} parent={parent} />}
           <Params rev={rev} />
         </div>
@@ -245,7 +249,8 @@ function Compliance({ rev }: { rev: Revision }) {
 function Results({ rev }: { rev: Revision }) {
   const { g, metrics, metricList } = useProject();
   const results = g.results.filter((r) => r.revisionId === rev.id);
-  const [paste, setPaste] = useState(false);
+  const runs = useLiveQuery(() => getDB().simRuns.where('revisionId').equals(rev.id).toArray(), [rev.id]);
+  const runName = new Map((runs ?? []).map((r) => [r.id, r.name]));
   const conditions = useMemo(() => [...new Set(g.results.map((r) => r.condition).filter(Boolean))].sort(), [g.results]);
   // Suggest metrics that have specs but no results yet.
   const specKeys = [...new Set(g.specs.filter((s) => s.blockId === null || s.blockId === rev.blockId).map((s) => s.metricKey))];
@@ -263,9 +268,9 @@ function Results({ rev }: { rev: Revision }) {
       icon="tradeoff"
       flush
       actions={
-        <button className="btn ghost sm" onClick={() => setPaste(true)}>
-          Paste from simulator
-        </button>
+        <Link className="btn ghost sm" to={`/p/${g.project.id}/import?rev=${rev.id}`}>
+          <Icon name="upload" /> Import simulation
+        </Link>
       }
     >
       <datalist id="conditions">
@@ -292,6 +297,16 @@ function Results({ rev }: { rev: Revision }) {
                 <tr key={r.id}>
                   <td className="nowrap">
                     {m?.name ?? r.metricKey} <span className="faint">{dirArrow(m)}</span>
+                    {r.runId && (
+                      <span
+                        className="run-tag"
+                        title={`Imported with run “${runName.get(r.runId) ?? '?'}”${r.origin ? `
+${r.origin.name} = ${r.origin.raw}${r.origin.unit ? ` [${r.origin.unit}]` : ''}
+${r.origin.ref}` : ''}`}
+                      >
+                        sim
+                      </span>
+                    )}
                   </td>
                   <td>
                     <EditText value={r.condition} placeholder="nominal" onSave={(condition) => saveRow(r, { condition })} />
@@ -355,76 +370,7 @@ function Results({ rev }: { rev: Revision }) {
           Specs without results here: {missing.map((k) => metrics.get(k)?.name ?? k).join(', ')}
         </div>
       )}
-      {paste && <PasteResults rev={rev} onClose={() => setPaste(false)} />}
     </Card>
-  );
-}
-
-function PasteResults({ rev, onClose }: { rev: Revision; onClose: () => void }) {
-  const { g, metrics, metricList } = useProject();
-  const [text, setText] = useState('');
-  const [cond, setCond] = useState('TT 27°C');
-  const parsed = parseResultsPaste(text, metricList, cond.trim());
-  const commit = () =>
-    attempt(async () => {
-      for (const r of parsed.rows) {
-        await upsertResult({ projectId: g.project.id, revisionId: rev.id, metricKey: r.metricKey, value: r.value, condition: r.condition, source: 'simulation', note: '' });
-      }
-      toast(`${parsed.rows.length} results added to ${rev.label}`);
-      onClose();
-    });
-  return (
-    <Modal
-      title={`Paste results into ${rev.label}`}
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <button className="btn ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn primary" disabled={parsed.rows.length === 0} onClick={commit}>
-            Add {parsed.rows.length} results
-          </button>
-        </>
-      }
-    >
-      <div className="stack">
-        <p className="small muted">
-          One result per line: <span className="mono">gbw = 20.8M</span> (.meas style), <span className="mono">Phase margin, 61.5, SS 125°C</span> (CSV), or tab-separated columns
-          copied from a spreadsheet. Metric names or keys both work.
-        </p>
-        <label className="field">
-          <span>Default condition (used when a line has none)</span>
-          <input value={cond} onChange={(e) => setCond(e.target.value)} />
-        </label>
-        <textarea className="mono" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'gbw = 2.08e7\nphase_margin = 66\npower = 470u'} autoFocus />
-        {(parsed.rows.length > 0 || parsed.errors.length > 0) && (
-          <div className="card" style={{ maxHeight: 200, overflowY: 'auto' }}>
-            <table className="t">
-              <tbody>
-                {parsed.rows.map((r) => (
-                  <tr key={r.line}>
-                    <td className="faint num">{r.line}</td>
-                    <td>{metrics.get(r.metricKey)?.name}</td>
-                    <td className="num r">{fmtMetric(r.value, metrics.get(r.metricKey), 4)}</td>
-                    <td className="small faint">{r.condition || 'nominal'}</td>
-                  </tr>
-                ))}
-                {parsed.errors.map((e) => (
-                  <tr key={e.line}>
-                    <td className="faint num">{e.line}</td>
-                    <td colSpan={3} className="small" style={{ color: 'var(--fail)' }}>
-                      {e.reason}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </Modal>
   );
 }
 
@@ -544,6 +490,85 @@ function Params({ rev }: { rev: Revision }) {
           </tr>
         </tbody>
       </table>
+    </Card>
+  );
+}
+
+/** Simulation runs imported into this revision: provenance, source text, undo. */
+function SimRuns({ rev }: { rev: Revision }) {
+  const runs = useLiveQuery(() => getDB().simRuns.where('revisionId').equals(rev.id).reverse().sortBy('createdAt'), [rev.id]);
+  const [viewing, setViewing] = useState<SimRun | null>(null);
+  if (!runs?.length) return null;
+  return (
+    <Card title={`Simulation runs · ${runs.length}`} icon="upload" flush>
+      <div className="table-wrap">
+        <table className="t">
+          <thead>
+            <tr>
+              <th>Run</th>
+              <th className="hide-sm">Source</th>
+              <th className="r">Results</th>
+              <th className="hide-sm">Corners</th>
+              <th className="hide-sm">Imported</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <EditText value={r.name} onSave={(name) => attempt(() => updateSimRun(r.id, { name }))} ariaLabel="Run name" />
+                  <div className="tiny faint">
+                    {r.simulator} · {r.format}
+                    {r.runAt ? ` · simulated ${new Date(r.runAt).toLocaleString()}` : ''}
+                  </div>
+                </td>
+                <td className="small hide-sm">
+                  {r.sources.map((s) => (
+                    <div key={s.name} className="mono ellipsis" style={{ maxWidth: 200 }}>{s.name}</div>
+                  ))}
+                  <button className="btn ghost sm" style={{ height: 20, padding: '0 4px' }} onClick={() => setViewing(r)}>view source</button>
+                </td>
+                <td className="num r">
+                  {r.stats.imported}
+                  {r.stats.replaced > 0 && <div className="tiny faint">{r.stats.replaced} replaced</div>}
+                  {r.stats.skipped > 0 && <div className="tiny faint">{r.stats.skipped} skipped</div>}
+                </td>
+                <td className="small hide-sm" style={{ maxWidth: 260 }}>
+                  {r.corners.map((c) => c.condition || 'nominal').join(' · ')}
+                </td>
+                <td className="small faint hide-sm nowrap">{fmtDate(r.createdAt)}</td>
+                <td>
+                  <ConfirmButton
+                    className="btn ghost sm danger"
+                    confirmText={`Remove ${r.stats.imported} results?`}
+                    onConfirm={() =>
+                      attempt(async () => {
+                        const rep = await removeSimRun(r.id);
+                        toast(`Run removed: ${rep.removed} results deleted${rep.restored ? `, ${rep.restored} earlier results restored` : ''}`);
+                      })
+                    }
+                  >
+                    Remove
+                  </ConfirmButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {viewing && (
+        <Modal title={`Source of “${viewing.name}”`} onClose={() => setViewing(null)} wide>
+          <div className="stack">
+            {viewing.sources.map((s) => (
+              <div key={s.name} className="stack tight">
+                <span className="mono small">{s.name}</span>
+                <pre className="source">{s.text}</pre>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
     </Card>
   );
 }

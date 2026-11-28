@@ -136,6 +136,21 @@ export interface Result extends Timestamps {
   condition: string;
   source: ResultSource;
   note: string;
+  /** Simulation run this result was imported with (absent for manual entry). */
+  runId?: ID | null;
+  /** Traceability back to the simulator output: measurement name, location, original text. */
+  origin?: ResultOrigin;
+}
+
+export interface ResultOrigin {
+  /** Measurement name as the simulator wrote it, e.g. "ugf_ss". */
+  name: string;
+  /** Where it came from, e.g. "ota_tt.log:42" or "sweep.csv:5 [gbw (MHz)]". */
+  ref: string;
+  /** Value text exactly as written, with its unit if any. */
+  raw: string;
+  /** Source unit used for conversion ('' = none stated). */
+  unit: string;
 }
 
 export type MetricDirection = 'max' | 'min' | 'none';
@@ -347,7 +362,78 @@ export interface Activity {
   projectId: ID | null;
   entityType: EntityType;
   entityId: ID;
-  action: 'created' | 'updated' | 'deleted' | 'status' | 'linked';
+  /** 'import' = a simulation run was imported into, or removed from, a revision. */
+  action: 'created' | 'updated' | 'deleted' | 'status' | 'linked' | 'import';
   summary: string;
   at: number;
+}
+
+// ── Simulation import ────────────────────────────────────────────────────
+
+export type SimulatorKind = 'ngspice' | 'ltspice' | 'spectre' | 'xyce' | 'hspice' | 'other';
+
+/** One operating condition of a run, as read and as recorded. */
+export interface RunCorner {
+  /** Text stored in Result.condition. */
+  condition: string;
+  /** How the source named it. */
+  sourceLabel: string;
+  process: string | null;
+  tempC: number | null;
+  supplyV: number | null;
+  custom: Record<string, string>;
+  /** Run / point identifier from the source, if any. */
+  runId: string | null;
+  results: number;
+}
+
+export interface SimRunSource {
+  name: string;
+  size: number;
+  /** Original text, kept for traceability (re-checking what was imported). */
+  text: string;
+}
+
+/**
+ * A simulation run: one import operation. Owns the results it created; removing
+ * the run removes them and restores anything it replaced.
+ */
+export interface SimRun extends Timestamps {
+  id: ID;
+  projectId: ID;
+  blockId: ID;
+  revisionId: ID;
+  name: string;
+  simulator: SimulatorKind;
+  format: string;
+  /** When the simulation ran, if the output says (ms epoch), else null. */
+  runAt: number | null;
+  sources: SimRunSource[];
+  /** Content hash of the sources, for duplicate-import detection. */
+  fingerprint: string;
+  corners: RunCorner[];
+  presetId: ID | null;
+  /** Results this import replaced (restored if the run is removed). */
+  replaced: Result[];
+  stats: { imported: number; skipped: number; replaced: number };
+  note: string;
+}
+
+export interface MappingPresetRule {
+  source: string;
+  metricKey: string | null;
+  unit?: string;
+  take?: 'value' | 'at' | 'phase';
+  /** Use the magnitude (SPICE reports supply current / power as negative). */
+  abs?: boolean;
+}
+
+/** Saved measurement-name → metric mapping for one simulator / testbench convention. */
+export interface MappingPreset extends Timestamps {
+  id: ID;
+  name: string;
+  simulator: SimulatorKind | '';
+  rules: MappingPresetRule[];
+  /** Default unit per source when names carry none, etc. Free text for the user. */
+  note: string;
 }

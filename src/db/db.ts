@@ -8,6 +8,7 @@ import type {
   Finding,
   Issue,
   Link,
+  MappingPreset,
   MetricDef,
   Milestone,
   Note,
@@ -15,6 +16,7 @@ import type {
   Result,
   Review,
   Revision,
+  SimRun,
   Spec,
 } from '../domain/types';
 
@@ -35,6 +37,8 @@ export class ZincDB extends Dexie {
   links!: EntityTable<Link, 'id'>;
   attachments!: EntityTable<Attachment, 'id'>;
   activity!: EntityTable<Activity, 'id'>;
+  simRuns!: EntityTable<SimRun, 'id'>;
+  mappingPresets!: EntityTable<MappingPreset, 'id'>;
 
   constructor(name = 'zincwork') {
     super(name);
@@ -56,6 +60,13 @@ export class ZincDB extends Dexie {
       attachments: 'id, [ownerType+ownerId], projectId',
       activity: 'id, projectId, at, [entityType+entityId]',
     });
+    // M2: simulation runs and mapping presets. Existing results need no change:
+    // `runId` is optional and absent means "entered by hand".
+    this.version(2).stores({
+      results: 'id, projectId, revisionId, metricKey, runId',
+      simRuns: 'id, projectId, blockId, revisionId, fingerprint, createdAt',
+      mappingPresets: 'id, name',
+    });
   }
 }
 
@@ -66,6 +77,7 @@ export const TABLE_NAMES = [
   'milestones',
   'blocks',
   'revisions',
+  'simRuns',
   'results',
   'specs',
   'notes',
@@ -77,6 +89,7 @@ export const TABLE_NAMES = [
   'links',
   'attachments',
   'activity',
+  'mappingPresets',
 ] as const;
 export type TableName = (typeof TABLE_NAMES)[number];
 

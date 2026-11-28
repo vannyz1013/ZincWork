@@ -1,0 +1,7 @@
+Test,Output,Unit,Spec,tt_27c_3v3,ss_125c_3v0,ff_m40c_3v6,snfp_27c_3v3,fnsp_27c_3v3
+ota_ac,dc_gain,dB,> 70,78.12,74.58,80.95,77.6,78.4
+ota_ac,ugf,Hz,> 15M,20.81M,16.92M,25.63M,19.7M,21.9M
+ota_ac,pm,deg,> 55,61.53,57.21,64.80,60.2,62.7
+ota_tran,sr,V/us,> 8,11.24,8.93,13.90,10.8,11.6
+ota_dc,power,W,< 600u,470.2u,455.1u,512.4u,466u,474u
+ota_noise,vn,V/sqrt(Hz),< 35n,27.1n,31.4n,24.0n,27.9n,26.6n

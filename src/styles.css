@@ -398,3 +398,13 @@ a.list-item:hover, .list-item.clickable:hover { background: var(--bg-2); }
 
 input.code-tag { width: 84px; border: 1px solid transparent; }
 input.code-tag:hover { border-color: var(--line-2); }
+
+/* ── Simulation import (M2) ───────────────────────────────────────── */
+div.field { display: flex; flex-direction: column; gap: 4px; }
+div.field > span { font-size: 11.5px; color: var(--text-3); font-weight: 500; }
+.t-err { color: var(--fail); }
+.t-warn { color: var(--marginal); }
+details > summary { cursor: pointer; user-select: none; }
+.run-tag { font: 10.5px var(--mono); color: var(--info); background: var(--info-soft); border-radius: 3px; padding: 0 4px; margin-left: 6px; }
+pre.source { max-height: 60vh; overflow: auto; font: 12px/1.5 var(--mono); background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; white-space: pre; }
+.ico.rot90 { transform: rotate(90deg); }
