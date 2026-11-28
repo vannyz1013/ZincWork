@@ -113,7 +113,7 @@ export function SearchList({
         {shown.length === 0 && <div className="empty small">No matches</div>}
         {shown.map((h, i) => (
           <div key={`${h.type}:${h.id}`} className={`hit ${i === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(h)}>
-            <Icon name={h.kind === 'results' ? 'tradeoff' : h.kind === 'run' ? 'upload' : TYPE_ICON[h.type]} className="faint" />
+            <Icon name={h.kind === 'results' ? 'tradeoff' : h.kind === 'run' ? 'upload' : h.kind === 'prediction' ? 'calc' : TYPE_ICON[h.type]} className="faint" />
             <span className="type faint small">{h.kind ? HIT_LABEL[h.kind] : ENTITY_LABEL[h.type]}</span>
             <span className="grow ellipsis">
               {h.title}

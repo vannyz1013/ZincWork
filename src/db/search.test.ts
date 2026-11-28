@@ -3,6 +3,7 @@ import { ZincDB } from './db';
 import { create, createProject, createRevision, ensureBuiltinMetrics, remove, upsertResult } from './repo';
 import { searchAll } from './search';
 import { importSimRun } from './simruns';
+import { createPrediction, updatePrediction } from './predictions';
 
 let db: ZincDB;
 let seq = 0;
@@ -87,5 +88,70 @@ describe('engineering search', () => {
     const hits = await searchAll('re-tuned', undefined, 40, db);
     expect(hits[0]).toMatchObject({ type: 'revision', id: s.r.id });
     expect(hits[0]!.kind).toBeUndefined();
+  });
+});
+
+describe('failure-case and prediction search (M3.1, C5)', () => {
+  const failure = (over: Record<string, string>) =>
+    create(
+      'failure',
+      {
+        title: 'Start-up hang',
+        category: 'Start-up',
+        tags: [],
+        originProjectId: null,
+        symptoms: '',
+        conditions: '',
+        expected: '',
+        actual: '',
+        investigation: '',
+        rootCause: '',
+        correctiveAction: '',
+        verification: '',
+        lessons: '',
+        heuristic: '',
+        ...over,
+      },
+      db,
+    );
+
+  it.each([
+    ['conditions', 'slow supply ramp'],
+    ['expected', 'reference settles within 50 microseconds'],
+    ['actual', 'output stuck at ground'],
+    ['investigation', 'swept ramp time in transient'],
+    ['correctiveAction', 'added a start-up injector'],
+    ['verification', 'checked across all corners with ramp sweep'],
+  ])('finds a failure case by its %s field', async (field, text) => {
+    const f = await failure({ [field]: text });
+    const hits = await searchAll(text.split(' ').slice(-2).join(' '), undefined, 40, db);
+    expect(hits.some((h) => h.type === 'failure' && h.id === f.id)).toBe(true);
+  });
+
+  it('still finds failure cases by their original fields, once each', async () => {
+    const f = await failure({ symptoms: 'zero-current state', rootCause: 'degenerate bias point', lessons: 'always add start-up' });
+    for (const q of ['zero-current', 'degenerate', 'start-up hang']) {
+      const hits = (await searchAll(q, undefined, 40, db)).filter((h) => h.id === f.id);
+      expect(hits).toHaveLength(1);
+    }
+  });
+
+  it('finds a prediction by its learning note, metric, sheet line and corner, linking to its revision', async () => {
+    const s = await scaffold();
+    const p = await createPrediction(
+      { revisionId: s.r.id, noteId: null, line: 'gbw_hand', expr: 'gm1/(2*pi*@Cc)', sheetUnit: 'Hz', sheetValue: 12e6, metricKey: 'gbw', value: 12e6, condition: 'SS 125°C 3V', params: [{ name: 'Cc', value: '2p' }] },
+      db,
+    );
+    await updatePrediction(p.id, { explanation: 'Square law overestimates gm in moderate inversion' }, db);
+    for (const q of ['moderate inversion', 'gbw prediction', 'gbw_hand', 'prediction 125']) {
+      const hit = (await searchAll(q, undefined, 40, db)).find((h) => h.kind === 'prediction');
+      expect(hit, q).toBeTruthy();
+      expect(hit!.href).toBe(`/p/${s.p.id}/r/${s.r.id}`);
+    }
+    const hit = (await searchAll('moderate inversion', undefined, 40, db)).find((h) => h.kind === 'prediction')!;
+    expect(hit.title).toBe('GBW prediction · R1 Re-tuned compensation');
+    expect(hit.detail).toMatch(/^Square law overestimates/);
+    // Not offered in link pickers.
+    expect((await searchAll('moderate inversion', ['revision'], 40, db)).some((h) => h.kind)).toBe(false);
   });
 });

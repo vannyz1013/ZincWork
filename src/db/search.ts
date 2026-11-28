@@ -59,12 +59,12 @@ export interface SearchHit {
   href: string;
   score: number;
   /** Engineering-data hits: recorded results, simulation runs and specs (global search only, not linkable). */
-  kind?: 'results' | 'run' | 'spec';
+  kind?: 'results' | 'run' | 'spec' | 'prediction';
   /** Extra context shown under the title (matched corner, source file…). */
   detail?: string;
 }
 
-export const HIT_LABEL: Record<NonNullable<SearchHit['kind']>, string> = { results: 'Results', run: 'Sim run', spec: 'Spec' };
+export const HIT_LABEL: Record<NonNullable<SearchHit['kind']>, string> = { results: 'Results', run: 'Sim run', spec: 'Spec', prediction: 'Prediction' };
 
 const SEARCH_FIELDS: Record<EntityType, string[]> = {
   project: ['name', 'code', 'summary', 'technology', 'tags'],
@@ -72,7 +72,7 @@ const SEARCH_FIELDS: Record<EntityType, string[]> = {
   revision: ['label', 'title', 'change', 'rationale'],
   spec: ['metricKey', 'note'],
   issue: ['title', 'description', 'resolution'],
-  failure: ['title', 'category', 'tags', 'symptoms', 'rootCause', 'lessons', 'heuristic'],
+  failure: ['title', 'category', 'tags', 'symptoms', 'conditions', 'expected', 'actual', 'investigation', 'rootCause', 'correctiveAction', 'verification', 'lessons', 'heuristic'],
   decision: ['title', 'context', 'chosen', 'rationale'],
   review: ['title', 'scope', 'outcome'],
   finding: ['text', 'response'],
@@ -115,8 +115,8 @@ export async function searchAll(query: string, types?: EntityType[], limit = 40,
 
 /**
  * Results (one hit per revision × metric, so a 7-corner sweep is one line, not seven),
- * simulation runs (name, source files, testbench context) and specs (metric, target,
- * condition, note). Hits whose revision or project no longer exists are dropped.
+ * simulation runs (name, source files, testbench context), predictions (metric,
+ * learning note, sheet line, corner) and specs (metric, target, condition, note). Hits whose revision or project no longer exists are dropped.
  * Ranked below entity hits with the same text match.
  */
 async function engineeringHits(tokens: string[], projects: Map<string, Project>, db: ZincDB): Promise<SearchHit[]> {
@@ -180,6 +180,27 @@ async function engineeringHits(tokens: string[], projects: Map<string, Project>,
       href: `/p/${run.projectId}/r/${rev.id}`,
       detail: [run.sources.map((x) => x.name).join(', '), `${run.stats.imported} results`, ctx].filter(Boolean).join(' · '),
       score: titleScore(run.name) * 0.8 + run.updatedAt / 1e14,
+    });
+  }
+
+  // Predictions: the learning notes ("why the hand model was off") are knowledge worth finding again.
+  for (const pr of await db.predictions.toArray()) {
+    const rev = revisions.get(pr.revisionId);
+    if (!rev || !projects.has(pr.projectId)) continue;
+    const m = metrics.get(pr.metricKey);
+    const name = m?.name ?? pr.metricKey;
+    const hay = [name, pr.metricKey, 'prediction', pr.explanation, pr.line, pr.expr, pr.condition, ...pr.params.map((x) => x.name)].join(' ').toLowerCase();
+    if (!all(hay)) continue;
+    const snippet = pr.explanation.trim().replace(/\s+/g, ' ');
+    out.push({
+      type: 'revision',
+      kind: 'prediction',
+      id: `prediction:${pr.id}`,
+      title: `${name} prediction · ${rev.label} ${rev.title}`.trim(),
+      sub: projects.get(pr.projectId)?.code ?? '',
+      href: `/p/${pr.projectId}/r/${rev.id}`,
+      detail: [snippet ? (snippet.length > 90 ? `${snippet.slice(0, 90)}…` : snippet) : `${pr.line} = ${pr.expr}`, pr.condition ? `at ${pr.condition}` : ''].filter(Boolean).join(' · '),
+      score: titleScore(name) * 0.8 + pr.updatedAt / 1e14,
     });
   }
 
