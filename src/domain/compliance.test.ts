@@ -74,11 +74,13 @@ describe('summarize', () => {
 });
 
 describe('nominal / worst value', () => {
-  it('prefers the unconditioned, then TT result', () => {
+  it('uses the nominal corner, else an unconditioned result — never an arbitrary TT one', () => {
     const rs = [res('g', 1, 'SS'), res('g', 2, 'TT 27°C'), res('g', 3, 'FF')];
-    expect(nominalValue(rs, 'g')?.value).toBe(2);
+    expect(nominalValue(rs, 'g', 'TT 27°C')?.value).toBe(2);
+    expect(nominalValue(rs, 'g')).toBeNull();
     expect(nominalValue([...rs, res('g', 9, '')], 'g')?.value).toBe(9);
-    expect(nominalValue(rs, 'none')).toBeNull();
+    expect(nominalValue([...rs, res('g', 9, '')], 'g', 'TT 27°C')?.value).toBe(2);
+    expect(nominalValue(rs, 'none', 'TT 27°C')).toBeNull();
   });
   it('worst by direction', () => {
     const rs = [res('g', 1, 'SS'), res('g', 2, 'TT'), res('g', 3, 'FF')];

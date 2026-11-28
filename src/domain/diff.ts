@@ -35,11 +35,12 @@ export interface MetricDelta {
   verdict: 'better' | 'worse' | 'same' | 'n/a';
 }
 
-export function metricDeltas(metrics: MetricDef[], before: Result[], after: Result[]): MetricDelta[] {
+/** Nominal-value deltas. `nominal` is the project's nominal corner (see `resolveNominal`). */
+export function metricDeltas(metrics: MetricDef[], before: Result[], after: Result[], nominal = ''): MetricDelta[] {
   return metrics
     .map((metric): MetricDelta | null => {
-      const b = nominalValue(before, metric.key)?.value ?? null;
-      const a = nominalValue(after, metric.key)?.value ?? null;
+      const b = nominalValue(before, metric.key, nominal)?.value ?? null;
+      const a = nominalValue(after, metric.key, nominal)?.value ?? null;
       if (a === null && b === null) return null;
       const delta = a !== null && b !== null ? a - b : null;
       const relative = delta !== null && b !== 0 && b !== null ? delta / Math.abs(b) : null;

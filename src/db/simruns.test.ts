@@ -13,6 +13,7 @@ import { evaluateSpec, nominalValue } from '../domain/compliance';
 import { metricDeltas } from '../domain/diff';
 import { BUILTIN_METRICS } from '../domain/metrics';
 import { buildComparison } from '../domain/tradeoff';
+import { resolveNominal } from '../domain/corners';
 import { parseSource } from '../domain/sim/parsers';
 import { buildPlan, type PlanInput } from '../domain/sim/plan';
 import { SIM_EXAMPLES } from '../domain/sim/examples';
@@ -323,8 +324,12 @@ describe('imported results feed existing analysis', () => {
     expect(evaluateSpec(pmHot, r1)).toMatchObject({ status: 'fail', checked: 2, worst: 57.2 });
     expect(evaluateSpec(pmHot, r2)).toMatchObject({ status: 'fail', checked: 1, worst: 57.21 });
 
-    // Nominal picks the TT corner.
-    expect(nominalValue(r1, 'gbw')).toMatchObject({ value: 20.8e6, condition: 'TT 27°C 3.3V' });
+    // Nominal is the project's nominal corner: here resolved automatically because
+    // the imports record exactly one TT corner.
+    const nom = resolveNominal(undefined, all.map((r) => r.condition));
+    expect(nom).toMatchObject({ source: 'auto', condition: 'TT 27°C 3.3V' });
+    expect(nominalValue(r1, 'gbw', nom.condition)).toMatchObject({ value: 20.8e6, condition: 'TT 27°C 3.3V' });
+    expect(nominalValue(r1, 'gbw')).toBeNull();
 
     // Trade-off Studio: worst basis per revision.
     const revs = await db.revisions.where('blockId').equals(s.b.id).toArray();
@@ -332,11 +337,11 @@ describe('imported results feed existing analysis', () => {
     const worst = buildComparison({ revisions: revs, results: all, specs, metrics: BUILTIN_METRICS, basis: 'worst', objectiveKeys: ['gbw', 'power'] });
     expect(worst.values.get(s.r1.id)!.get('phase_margin')).toBe(57.2);
     expect(worst.values.get(s.r2.id)!.get('power')).toBe(512.4e-6);
-    const nominal = buildComparison({ revisions: revs, results: all, specs, metrics: BUILTIN_METRICS, basis: 'nominal', objectiveKeys: null });
+    const nominal = buildComparison({ revisions: revs, results: all, specs, metrics: BUILTIN_METRICS, basis: 'nominal', objectiveKeys: null, nominal: nom.condition });
     expect(nominal.values.get(s.r2.id)!.get('gbw')).toBe(20.81e6);
 
     // Revision comparison (nominal deltas) works across imported runs.
-    const d = metricDeltas(BUILTIN_METRICS, r1, r2).find((x) => x.metric.key === 'dc_gain')!;
+    const d = metricDeltas(BUILTIN_METRICS, r1, r2, nom.condition).find((x) => x.metric.key === 'dc_gain')!;
     expect(d.before).toBe(78.1);
     expect(d.after).toBe(78.12);
   });

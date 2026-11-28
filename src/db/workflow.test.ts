@@ -28,6 +28,7 @@ import { evaluateSpec, specsForBlock, summarize } from '../domain/compliance';
 import { evaluateSheet } from '../domain/expr';
 import { parseResultsPaste } from '../domain/paste';
 import { buildComparison } from '../domain/tradeoff';
+import { resolveNominal } from '../domain/corners';
 import { BUILTIN_METRICS } from '../domain/metrics';
 import type { ID } from '../domain/types';
 
@@ -102,7 +103,9 @@ describe('full engineering workflow', () => {
 
     // ── Trade-offs: nominal vs worst
     const revs = await db.revisions.where('blockId').equals(ea.id).sortBy('createdAt');
-    const nominal = buildComparison({ revisions: revs, results, specs: eaSpecs, metrics: BUILTIN_METRICS, basis: 'nominal', objectiveKeys: ['dc_gain', 'power'] });
+    const nom = resolveNominal(p.nominalCondition, results.map((r) => r.condition));
+    expect(nom).toMatchObject({ source: 'auto', condition: 'TT 27°C' });
+    const nominal = buildComparison({ revisions: revs, results, specs: eaSpecs, metrics: BUILTIN_METRICS, basis: 'nominal', objectiveKeys: ['dc_gain', 'power'], nominal: nom.condition });
     // R4 (60 dB, 185 µW) is beaten by R2 (62 dB, 180 µW) on both objectives.
     expect([...nominal.front.front].sort()).toEqual([r1.id, r2.id, r3.id].sort());
     expect(nominal.front.dominatedBy.get(r2b.id)).toEqual([r2.id]);

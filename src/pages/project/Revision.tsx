@@ -7,7 +7,7 @@ import { create, createRevision, remove, removeResult, setRevisionParent, update
 import { describeTarget } from '../../domain/compliance';
 import { diffParams, metricDeltas } from '../../domain/diff';
 import type { DesignParam, Result, ResultSource, Revision, RevisionStatus } from '../../domain/types';
-import { evaluateRevision, useDocTitle } from '../../ui/data';
+import { evaluateRevision, projectNominal, useDocTitle } from '../../ui/data';
 import { AttachmentsPanel, LinksPanel } from '../../ui/entity';
 import { dirArrow, fmtDate, fmtMetric, fmtPct } from '../../ui/format';
 import { Icon } from '../../ui/icons';
@@ -382,6 +382,7 @@ function VsParent({ rev, parent }: { rev: Revision; parent: Revision }) {
     metricList,
     g.results.filter((r) => r.revisionId === parent.id),
     g.results.filter((r) => r.revisionId === rev.id),
+    projectNominal(g).condition,
   );
   return (
     <Card

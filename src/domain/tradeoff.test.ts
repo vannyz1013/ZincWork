@@ -49,8 +49,9 @@ const rev = (id: string): Revision => ({
 
 describe('displayValue', () => {
   const rs = [res('r', 'phase_margin', 66, 'TT 27°C'), res('r', 'phase_margin', 58, 'SS 125°C'), res('r', 'phase_margin', 69, 'FF -40°C')];
-  it('nominal picks the TT result, worst picks the worst corner', () => {
-    expect(displayValue(rs, M('phase_margin'), [], 'nominal')).toBe(66);
+  it('nominal picks the nominal corner, worst picks the worst corner', () => {
+    expect(displayValue(rs, M('phase_margin'), [], 'nominal', 'TT 27°C')).toBe(66);
+    expect(displayValue(rs, M('phase_margin'), [], 'nominal')).toBeNull();
     expect(displayValue(rs, M('phase_margin'), [], 'worst')).toBe(58);
   });
   it('worst for a min-is-better metric is the largest value', () => {
@@ -62,7 +63,8 @@ describe('displayValue', () => {
     const s = [spec('vout', 'range', 1.15, 1.25)];
     // 1.245 is 0.4 % from the upper bound; 1.16 is 0.87 % from the lower bound.
     expect(displayValue(v, M('vout'), s, 'worst')).toBe(1.245);
-    expect(displayValue(v, M('vout'), [], 'worst')).toBe(1.2); // no spec, no direction → nominal
+    expect(displayValue(v, M('vout'), [], 'worst', 'TT')).toBe(1.2); // no spec, no direction → nominal
+    expect(displayValue(v, M('vout'), [], 'worst')).toBeNull(); // …and no nominal corner → no value, not a guess
   });
 });
 

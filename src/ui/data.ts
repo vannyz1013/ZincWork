@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { getDB } from '../db/db';
 import type { EntityType, ID, MetricDef } from '../domain/types';
 import { evaluateSpec, specsForBlock, summarize, type SpecEvaluation } from '../domain/compliance';
+import { resolveNominal, type NominalCorner } from '../domain/corners';
 import type { EntityMap } from '../db/repo';
 
 export function useMetrics(): { list: MetricDef[]; map: Map<string, MetricDef> } {
@@ -65,6 +66,18 @@ export function useProjectGraph(projectId: ID | undefined) {
   }, [projectId]);
 }
 export type ProjectGraph = NonNullable<ReturnType<typeof useProjectGraph>>;
+
+/** The project's nominal corner, resolved against the conditions it actually records. */
+export function projectNominal(g: Pick<ProjectGraph, 'project' | 'results'>): NominalCorner {
+  return resolveNominal(g.project.nominalCondition, g.results.map((r) => r.condition));
+}
+
+/** Distinct recorded conditions of a project, most used first. */
+export function projectConditions(g: Pick<ProjectGraph, 'results'>): string[] {
+  const counts = new Map<string, number>();
+  for (const r of g.results) if (r.condition.trim()) counts.set(r.condition, (counts.get(r.condition) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
+}
 
 const PRIORITY = ['must', 'should', 'goal'];
 

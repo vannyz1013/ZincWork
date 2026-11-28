@@ -5,7 +5,7 @@ import { buildComparison, relativeDelta, valueStatus } from '../domain/tradeoff'
 import { pareto } from '../domain/pareto';
 import type { MetricDef, Revision } from '../domain/types';
 import { ScatterChart, type ScatterPoint } from '../ui/charts';
-import { currentRevision, useDocTitle, useMetrics, useProjectGraph, useProjects } from '../ui/data';
+import { currentRevision, projectNominal, useDocTitle, useMetrics, useProjectGraph, useProjects } from '../ui/data';
 import { dirArrow, fmtMetric, fmtPct } from '../ui/format';
 import { Icon } from '../ui/icons';
 import { Card, Empty, Select, StatusBadge } from '../ui/primitives';
@@ -37,6 +37,7 @@ export function Tradeoff() {
     const specs = specsForBlock(g.specs, blockId);
     const objParam = sp.get('obj');
     const useWorst = sp.get('basis') === 'worst';
+    const nominal = projectNominal(g);
     // Columns come from all of the block's revisions so excluding one doesn't reshuffle the table.
     const columnsFrom = buildComparison({ revisions: allRevs, results: g.results, specs, metrics: metricList, basis: 'nominal', objectiveKeys: [] }).columns;
     const cmp = buildComparison({
@@ -46,11 +47,12 @@ export function Tradeoff() {
       metrics: columnsFrom,
       basis: useWorst ? 'worst' : 'nominal',
       objectiveKeys: objParam !== null ? objParam.split(',').filter(Boolean) : null,
+      nominal: nominal.condition,
     });
     const value = (rev: Revision, m: MetricDef) => cmp.values.get(rev.id)?.get(m.key) ?? null;
     // Colour follows the value on screen (nominal or worst corner), not a hidden corner.
     const statusOf = (rev: Revision, m: MetricDef) => valueStatus(value(rev, m), m.key, specs);
-    return { allRevs, revs, excluded, specs, cols: columnsFrom, objectives: cmp.objectives, objKeys: cmp.objectiveKeys, points: [...cmp.values].map(([id, v]) => ({ id, values: Object.fromEntries(v) })), front: cmp.front, value, statusOf, useWorst };
+    return { allRevs, revs, excluded, specs, cols: columnsFrom, objectives: cmp.objectives, objKeys: cmp.objectiveKeys, points: [...cmp.values].map(([id, v]) => ({ id, values: Object.fromEntries(v) })), front: cmp.front, value, statusOf, useWorst, nominal };
   }, [g, blockId, sp, metricList]);
 
   if (projects === undefined) return null;
@@ -121,8 +123,8 @@ export function Tradeoff() {
           />
         )}
         <div className="seg" title="Value used per revision">
-          <button className={!model?.useWorst ? 'on' : ''} onClick={() => set({ basis: null })}>
-            Nominal
+          <button className={!model?.useWorst ? 'on' : ''} onClick={() => set({ basis: null })} title={model?.nominal.reason}>
+            Nominal{model?.nominal.condition ? ` · ${model.nominal.condition}` : ''}
           </button>
           <button className={model?.useWorst ? 'on' : ''} onClick={() => set({ basis: 'worst' })}>
             Worst corner

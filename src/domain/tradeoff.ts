@@ -21,13 +21,13 @@ function judgingSpecs(specs: Spec[], key: string): Spec[] {
 
 /**
  * The value a revision shows for a metric.
- *  - nominal: the unconditioned / TT result
+ *  - nominal: the result at the project's nominal corner (or an unconditioned one)
  *  - worst:   the corner with the smallest spec margin if a spec exists
  *             (this handles range specs and metrics with no better direction),
  *             otherwise the worst value by the metric's direction.
  */
-export function displayValue(results: Result[], metric: MetricDef, specs: Spec[], basis: Basis): number | null {
-  if (basis === 'nominal') return nominalValue(results, metric.key)?.value ?? null;
+export function displayValue(results: Result[], metric: MetricDef, specs: Spec[], basis: Basis, nominal = ''): number | null {
+  if (basis === 'nominal') return nominalValue(results, metric.key, nominal)?.value ?? null;
   const ss = judgingSpecs(specs, metric.key);
   const rs = results.filter((r) => r.metricKey === metric.key && Number.isFinite(r.value));
   if (ss.length && rs.length) {
@@ -40,7 +40,7 @@ export function displayValue(results: Result[], metric: MetricDef, specs: Spec[]
     }
     if (worst) return worst.v;
   }
-  return worstValue(results, metric.key, metric.direction)?.value ?? null;
+  return worstValue(results, metric.key, metric.direction, nominal)?.value ?? null;
 }
 
 /** Spec status of a displayed value (worst over the judging specs). */
@@ -58,6 +58,8 @@ export interface ComparisonInput {
   basis: Basis;
   /** Objective metric keys; null = default (metrics with a "must" spec and a direction). */
   objectiveKeys: string[] | null;
+  /** The project's nominal corner (see `resolveNominal`); '' = only unconditioned results are nominal. */
+  nominal?: string;
 }
 
 export interface Comparison {
@@ -87,7 +89,7 @@ export function buildComparison(input: ComparisonInput): Comparison {
   const values = new Map<string, Map<string, number | null>>();
   for (const rv of revisions) {
     const rs = byRev.get(rv.id) ?? [];
-    values.set(rv.id, new Map(columns.map((m) => [m.key, displayValue(rs, m, specs, basis)])));
+    values.set(rv.id, new Map(columns.map((m) => [m.key, displayValue(rs, m, specs, basis, input.nominal ?? '')])));
   }
   const front = pareto(
     revisions.map((rv) => ({ id: rv.id, values: Object.fromEntries(values.get(rv.id)!) })),

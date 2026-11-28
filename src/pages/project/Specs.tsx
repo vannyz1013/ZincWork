@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { create, remove, update } from '../../db/repo';
 import type { Spec, SpecKind, SpecPriority } from '../../domain/types';
-import { useDocTitle } from '../../ui/data';
+import { projectConditions, useDocTitle } from '../../ui/data';
+import { conditionMatches, describeCondition } from '../../domain/corners';
 import { dirArrow } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { attempt, Card, ConfirmButton, EditText, Empty, QuantityInput, Select } from '../../ui/primitives';
@@ -20,6 +21,7 @@ export function Specs() {
   const p = g.project;
   useDocTitle(`${p.code} · Specs`);
   const save = (s: Spec, patch: Partial<Spec>) => attempt(() => update('spec', s.id, patch));
+  const corners = projectConditions(g);
   const add = (metricKey?: string) =>
     attempt(async () => {
       const used = new Set(g.specs.map((s) => s.metricKey));
@@ -114,8 +116,9 @@ export function Specs() {
                           <QuantityInput className={`small w-full ${problem && problem !== 'Lower bound missing' ? 'qty-err' : ''}`} value={s.max} metric={m} onSave={(max) => save(s, { max })} ariaLabel="Maximum" />
                         )}
                       </td>
-                      <td style={{ width: 130 }}>
+                      <td style={{ width: 150 }}>
                         <EditText value={s.condition} placeholder="all corners" onSave={(condition) => save(s, { condition })} />
+                        {s.condition.trim() && <ConditionReading filter={s.condition} corners={corners} />}
                       </td>
                       <td>
                         <Select className="small" value={s.priority} options={PRIORITIES} onChange={(priority) => save(s, { priority })} ariaLabel="Priority" />
@@ -139,6 +142,24 @@ export function Specs() {
       <p className="small faint" style={{ marginTop: 12 }}>
         Need a metric that isn’t listed (kick-back noise, INL, start-up time…)? Add it in <Link className="link" to="/settings">Settings → Metric library</Link>.
       </p>
+    </div>
+  );
+}
+
+/** How a spec condition is read, and which recorded corners it selects — so a filter that selects nothing is visible. */
+function ConditionReading({ filter, corners }: { filter: string; corners: string[] }) {
+  const hits = corners.filter((c) => conditionMatches(filter, c));
+  return (
+    <div className="tiny" title={hits.length ? `Selects: ${hits.join(' · ')}` : undefined}>
+      <span className="faint">{describeCondition(filter)}</span>
+      {' · '}
+      {hits.length ? (
+        <span className="faint">
+          {hits.length} recorded corner{hits.length > 1 ? 's' : ''}
+        </span>
+      ) : (
+        <span style={{ color: 'var(--marginal)' }}>matches no recorded corner</span>
+      )}
     </div>
   );
 }

@@ -2,8 +2,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { create, remove, update } from '../../db/repo';
 import { describeTarget, summarize } from '../../domain/compliance';
+import { sameCorner } from '../../domain/corners';
 import { PROJECT_PHASES, type ProjectStatus } from '../../domain/types';
-import { blockCompliance, currentRevision, evaluateRevision, useDocTitle } from '../../ui/data';
+import { blockCompliance, currentRevision, evaluateRevision, projectConditions, projectNominal, useDocTitle } from '../../ui/data';
 import { AttachmentsPanel, LinksPanel } from '../../ui/entity';
 import { fmtDate, fmtMetric, fmtPct, todayISO } from '../../ui/format';
 import { Icon } from '../../ui/icons';
@@ -66,6 +67,7 @@ export function Overview() {
                 </div>
               </div>
               <TagsInput tags={p.tags} onChange={(tags) => save({ tags })} />
+              <NominalCornerSetting />
             </div>
           </Card>
 
@@ -373,5 +375,44 @@ export function ComplianceDots({ s }: { s: { pass: number; marginal: number; fai
         </>
       )}
     </span>
+  );
+}
+
+/**
+ * The project's nominal corner: which recorded corner "nominal" means in revision
+ * deltas, Trade-off Studio and trend charts. Explicit, because a project usually
+ * records several TT corners (temperatures, supplies) and none of them is obviously it.
+ */
+export function NominalCornerSetting() {
+  const { g } = useProject();
+  const p = g.project;
+  const nominal = projectNominal(g);
+  const corners = projectConditions(g);
+  const configured = p.nominalCondition?.trim() ?? '';
+  const options = [
+    { value: '', label: nominal.source === 'auto' ? `Not set — using ${nominal.condition}` : 'Not set' },
+    ...[...new Set([...(configured ? [configured] : []), ...corners])].map((c) => ({ value: c, label: c })),
+  ];
+  const tone = nominal.source === 'none' && corners.length > 0 ? 'var(--marginal)' : undefined;
+  return (
+    <div className="stack tight">
+      <div className="row between wrap">
+        <span className="upper">Nominal corner</span>
+        <Select
+          className="small"
+          value={configured}
+          ariaLabel="Nominal corner"
+          options={options}
+          onChange={(v) => attempt(() => update('project', p.id, { nominalCondition: v }))}
+        />
+      </div>
+      <span className="tiny" style={{ color: tone }}>
+        {nominal.source === 'configured' && !corners.some((c) => sameCorner(c, configured)) ? (
+          <span style={{ color: 'var(--marginal)' }}>No result is recorded at {configured} yet — nominal values will be empty until there is.</span>
+        ) : (
+          <span className={tone ? '' : 'faint'}>{nominal.reason}. Used for nominal deltas, Trade-off Studio and trends.</span>
+        )}
+      </span>
+    </div>
   );
 }

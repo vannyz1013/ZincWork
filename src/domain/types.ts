@@ -59,6 +59,11 @@ export interface Project extends Timestamps {
   phase: ProjectPhase;
   status: ProjectStatus;
   tags: string[];
+  /**
+   * The corner that counts as "nominal" for this project (e.g. "TT 27°C 3.3V").
+   * Absent / '' = not set: see `resolveNominal` for what happens then. Added in M3.
+   */
+  nominalCondition?: string;
 }
 
 export interface Milestone extends Timestamps {

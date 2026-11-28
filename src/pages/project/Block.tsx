@@ -4,7 +4,7 @@ import { evaluateSpec, specsForBlock, summarize, worstValue, nominalValue, descr
 import { lineage } from '../../domain/diff';
 import { BLOCK_KINDS, type BlockStatus, type Revision } from '../../domain/types';
 import { TrendChart } from '../../ui/charts';
-import { currentRevision, evaluateRevision, useDocTitle } from '../../ui/data';
+import { currentRevision, evaluateRevision, projectNominal, useDocTitle } from '../../ui/data';
 import { AttachmentsPanel, LinksPanel } from '../../ui/entity';
 import { fmtDate, fmtMetric } from '../../ui/format';
 import { Icon } from '../../ui/icons';
@@ -52,6 +52,7 @@ export function BlockPage() {
   const specs = specsForBlock(g.specs, b.id).sort((x, y) => (metrics.get(x.metricKey)?.order ?? 99) - (metrics.get(y.metricKey)?.order ?? 99));
   const ordered = [...revs].sort((a, c) => a.createdAt - c.createdAt);
   const chain = cur ? lineage(cur, revs).reverse() : [];
+  const nominal = projectNominal(g);
   const save = (patch: Parameters<typeof update<'block'>>[2]) => attempt(() => update('block', b.id, patch));
 
   const newRevision = (parent?: Revision) =>
@@ -157,8 +158,8 @@ export function BlockPage() {
           {specs.length > 0 && chain.length > 1 && (
             <Card title={`Trends along ${chain.map((r) => r.label).join(' → ')}`} icon="tradeoff">
               <div className="legend" style={{ marginBottom: 8 }}>
-                <span>
-                  <span className="dot accent" /> nominal
+                <span title={nominal.reason}>
+                  <span className="dot accent" /> nominal{nominal.condition ? ` (${nominal.condition})` : ''}
                 </span>
                 <span>
                   <span className="dot" /> worst corner
@@ -185,7 +186,7 @@ export function BlockPage() {
                         bounds={ss.flatMap((s) => [s.min, s.max])}
                         points={chain.map((r) => {
                           const rs = g.results.filter((x) => x.revisionId === r.id);
-                          return { label: r.label, value: nominalValue(rs, key)?.value ?? null, worst: worstValue(rs, key, m.direction)?.value ?? null };
+                          return { label: r.label, value: nominalValue(rs, key, nominal.condition)?.value ?? null, worst: worstValue(rs, key, m.direction, nominal.condition)?.value ?? null };
                         })}
                       />
                     </div>

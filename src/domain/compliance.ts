@@ -1,3 +1,4 @@
+import { conditionMatches, isNominalCondition, sameCorner } from './corners';
 import type { MetricDef, MetricDirection, Result, Spec } from './types';
 import { formatQuantity } from './units';
 
@@ -45,10 +46,14 @@ export function specProblem(spec: Pick<Spec, 'kind' | 'min' | 'max'>): string | 
   return null;
 }
 
+/**
+ * Whether a result is judged by a spec: same metric, and the result's corner agrees
+ * with every field of the spec's condition (process, temperature, supply, named
+ * values). Matching is by field, never by substring: "3V" does not select 3.3 V.
+ */
 export function resultMatchesSpec(r: Result, spec: Spec): boolean {
   if (r.metricKey !== spec.metricKey) return false;
-  if (!spec.condition.trim()) return true;
-  return r.condition.toLowerCase().includes(spec.condition.trim().toLowerCase());
+  return conditionMatches(spec.condition, r.condition);
 }
 
 /**
@@ -63,7 +68,8 @@ export function evaluateSpec(spec: Spec, results: Result[]): SpecEvaluation {
   for (const r of matching) {
     const m = marginOf(spec, r.value);
     if (m === null) continue;
-    if (worstMargin === null || m < worstMargin) {
+    // Ties go to the alphabetically first corner so the reported corner never depends on record order.
+    if (worstMargin === null || m < worstMargin || (m === worstMargin && worst !== null && r.condition.localeCompare(worst.condition) < 0)) {
       worstMargin = m;
       worst = r;
     }
@@ -126,27 +132,40 @@ export function describeTarget(spec: Pick<Spec, 'kind' | 'min' | 'max'>, metric?
   return `${f(spec.min)} – ${f(spec.max)}`;
 }
 
+const SOURCE_RANK: Record<string, number> = { measurement: 0, simulation: 0, 'hand-calc': 1 };
+
+/** Deterministic pick among results recorded for the same corner: measured / simulated before hand-calc, then newest, then id. */
+export function pickRepresentative(rs: readonly Result[]): Result | null {
+  if (rs.length === 0) return null;
+  return [...rs].sort(
+    (a, b) => (SOURCE_RANK[a.source] ?? 2) - (SOURCE_RANK[b.source] ?? 2) || b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  )[0]!;
+}
+
 /**
- * Representative value of a metric for one revision: the nominal result
- * (empty condition, or one mentioning TT/typ/nom) if present, else the most
- * recently recorded one.
+ * Nominal value of a metric for one revision.
+ *
+ * `nominal` is the project's nominal corner (see `resolveNominal`). A result at that
+ * corner wins; otherwise a result recorded with no condition (meaning "nominal") is
+ * used. Nothing else is ever taken as nominal: with no nominal corner configured,
+ * a TT result at some temperature is not silently promoted. The choice never
+ * depends on edit or import order (see `pickRepresentative`).
  */
-export function nominalValue(results: Result[], metricKey: string): Result | null {
+export function nominalValue(results: Result[], metricKey: string, nominal = ''): Result | null {
   const rs = results.filter((r) => r.metricKey === metricKey && Number.isFinite(r.value));
   if (rs.length === 0) return null;
-  const byRecent = [...rs].sort((a, b) => b.updatedAt - a.updatedAt);
-  return (
-    byRecent.find((r) => r.condition.trim() === '') ??
-    byRecent.find((r) => /\b(tt|typ|nom|nominal)\b/i.test(r.condition)) ??
-    byRecent[0] ??
-    null
-  );
+  const atCorner = nominal.trim() ? rs.filter((r) => r.condition.trim() && sameCorner(r.condition, nominal)) : [];
+  if (atCorner.length) return pickRepresentative(atCorner);
+  return pickRepresentative(rs.filter((r) => isNominalCondition(r.condition, '')));
 }
 
 /** Worst value across all conditions, according to the metric direction. */
-export function worstValue(results: Result[], metricKey: string, direction: MetricDirection): Result | null {
+export function worstValue(results: Result[], metricKey: string, direction: MetricDirection, nominal = ''): Result | null {
   const rs = results.filter((r) => r.metricKey === metricKey && Number.isFinite(r.value));
   if (rs.length === 0) return null;
-  if (direction === 'none') return nominalValue(results, metricKey);
-  return rs.reduce((w, r) => ((direction === 'max' ? r.value < w.value : r.value > w.value) ? r : w));
+  // No better direction means no "worst" either: fall back to the nominal value, never an arbitrary corner.
+  if (direction === 'none') return nominalValue(results, metricKey, nominal);
+  return rs.reduce((w, r) =>
+    (direction === 'max' ? r.value < w.value : r.value > w.value) || (r.value === w.value && r.condition.localeCompare(w.condition) < 0) ? r : w,
+  );
 }
