@@ -70,7 +70,7 @@ export function ImportPage() {
 
   // ── conditions & policies
   const projectConditions = useMemo(() => [...new Set(g.results.map((r) => r.condition))], [g.results]);
-  const [defaultCondition, setDefaultCondition] = useState(() => suggestDefaultCondition(g.results.map((r) => r.condition)));
+  const [defaultCondition, setDefaultCondition] = useState(() => g.project.nominalCondition?.trim() || suggestDefaultCondition(g.results.map((r) => r.condition)));
   const [cornerOverrides, setCornerOverrides] = useState<Record<string, string>>({});
   const [runContext, setRunContext] = useState<SimRunContext>({});
   const [valueOverrides, setValueOverrides] = useState<Record<string, string>>({});

@@ -20,21 +20,28 @@ All data lives in the browser's IndexedDB on this device. **Settings → Downloa
 | Module | Where | What it does |
 |---|---|---|
 | Design Workspace | Project → Design / block / revision | Blocks, revision lineage (a tree, with branches), design parameters, recorded results per corner, change and rationale, calculation sheets, assumptions, notes, attachments |
+| Corner intelligence | A revision page | **Corner × metric matrix** (corners grouped by process, ordered by temperature / supply, coloured by spec, worst corner and spread per metric; a cell opens its records) and a **corner-aware comparison** with the parent revision (only shared corners are compared; "improved at nominal but regressed at SS 125°C" is called out) |
+| Predictions | A calculation sheet → *predict* on a line; results on the revision page | A hand-calculated value recorded, on confirmation, as a prediction of a metric; checked against the simulation at the nominal or a chosen corner (error, close / rough / off, optimistic / pessimistic) with a note on what it taught. Sheets read the revision's design parameters as `@name` |
 | Simulation import | Project → Import simulation, or a revision's *Import simulation* | ngspice / LTspice logs and `.meas` output, CSV sweeps (three layouts), pasted text → corners, metric mapping, units, preview & validation → one atomic, removable **run** per import |
-| Specifications | Project → Specifications | min / max / range targets, scoped to a block or a corner; must / should / goal |
+| Specifications | Project → Specifications | min / max / range targets, scoped to a block or a corner (matched field by field: process, temperature, supply); must / should / goal |
 | Trade-off Studio | `/tradeoffs` | Revision × metric table with Δ vs a baseline, colour by spec, n-objective Pareto ranking, 2-D trade-off plane with spec bounds, nominal or worst-corner basis |
 | Failure Library | `/failures` | Cross-project cases: symptoms → conditions → expected / actual → investigation → root cause → fix → verification → lessons → rule of thumb |
 | Design Review | Project → Reviews | Reviews scoped to revisions; findings, concerns, questions and actions with status, owner and due date; "Raise issue" |
 | Portfolio | `/` | Lifecycle phase, milestone progress, spec health, open issues, upcoming milestones, recent activity |
 
-Shared across modules: generic **links** (any entity ↔ any entity, across projects), **attachments**, global **search** (Ctrl K), and an automatic **history** per project.
+Shared across modules: generic **links** (any entity ↔ any entity, across projects), **attachments**, global **search** (Ctrl K — also finds recorded results by metric, corner or simulator name, simulation runs by name, file or testbench, and specs), and an automatic **history** per project.
+
+**Nominal corner.** Each project sets which corner "nominal" means (Overview → *Nominal corner*). Nominal deltas, Trade-off Studio's nominal basis and trend charts use it. If it is not set, a corner is used only when exactly one TT corner is recorded; with several TT corners nothing is guessed and nominal values stay empty until you choose.
 
 ## Engineering logic (`src/domain`, framework-free and fully tested)
 
 - `units.ts`: SI parse and format (`20M`, `450u`, `2.2p`, `25 MHz`). Decimal-exact scaling goes through the exponent string, not float multiplication.
 - `compliance.ts`: each spec is checked against **every recorded corner**, and the worst margin governs. A margin under 5 % counts as *marginal*.
+- `corners.ts`: condition semantics. `conditionMatches` (a spec's partial condition vs a result's corner, field by field — `3V` never selects 3.3 V, `27°C` never 127 °C), `sameCorner`, `resolveNominal`, corner ordering.
+- `matrix.ts` / `compare.ts`: the corner × metric matrix and the corner-aware revision comparison (patterns and one-line summaries).
+- `params.ts` / `prediction.ts`: revision parameters as sheet inputs (`@Cc`, SI; anything that is not one quantity is refused), prediction unit conversion (a unitless line is SI) and the prediction-vs-simulation check. `runContext.ts`: testbench context of runs and when two runs are not comparable.
 - `pareto.ts`: non-dominated sorting over any number of objectives, respecting each metric's better direction.
-- `expr.ts`: calculation-sheet evaluator. SPICE suffixes, `a || b` parallel, `db()`, constants `kB q eps0`. A hand-written parser, never `eval`.
+- `expr.ts`: calculation-sheet evaluator. SPICE suffixes, `a || b` parallel, `db()`, constants `kB q eps0`, `@name` revision parameters. A hand-written parser, never `eval`.
 - `diff.ts`: parameter diffs and metric deltas between revisions; lineage and cycle guard.
 - `sim/`: simulator import, in four layers, each pure and tested:
   - `quantity.ts`: units with dimensions (`MHz`, `uW`, `nV/rtHz`, `V/ns`, `rad`, `V/V`→dB). Converts only within a dimension; never mA → W.
@@ -56,7 +63,9 @@ src/pages    route components (project pages share one live "project graph")
 - **Data model**: the primary hierarchy uses foreign keys (Project → Block → Revision → Result). Many-to-many and cross-project relations use `Link`.
 - **Results** are stored in each metric's base unit. Custom metrics are added in Settings.
 - **Simulation runs** (`db/simruns.ts`): an import is one IndexedDB transaction, validated row by row inside it, so any bad row rolls back everything. Each imported result carries `runId` and `origin` (name, file:line, raw text, unit). Results an import *replaces* are snapshotted on the run; removing the run deletes its results and restores them. Same-content imports are detected by fingerprint. Mapping presets are global and reusable.
-- **Schema v2** adds `simRuns`, `mappingPresets` and a `runId` index on results. No data migration is needed (fields are optional). Backups are version 2; version-1 backups restore unchanged.
+- **Schema v2** adds `simRuns`, `mappingPresets` and a `runId` index on results. No data migration is needed (fields are optional).
+- **Schema v3** (M3) adds `predictions`. `Project.nominalCondition` and `SimRun.context` are optional fields; existing data needs no migration. Backups are version 3; version-1 and -2 backups restore unchanged. A prediction is a snapshot: deleting its sheet keeps it (source shown as deleted); deleting its revision or project deletes it.
+- Pages other than the portfolio and project overview are separate chunks, prefetched when the app is idle so the service worker caches them for offline use.
 - Hash routing plus a hand-written service worker: deep links and offline use work from any static host or as an installed PWA.
 
 ## Simulation import: formats and conventions
@@ -73,10 +82,11 @@ src/pages    route components (project pages share one live "project graph")
 - `M` is mega (as everywhere in ZincWork), `meg` is mega, `m` is milli.
 - Not supported: binary `.raw` waveforms, Monte Carlo statistics, PSF/Spectre binary results. Export measurements to text or CSV first.
 
-## Next milestone (M3)
+## Next milestone (M4) — candidates
 
-1. Corner/PVT matrix view per revision (corners × metrics with spec colouring), built on run corners.
+To be decided from use of M3, not assumed:
+
+1. Failure-case suggestions: tag failure cases with metrics / block kinds; a revision whose spec fails or is marginal surfaces matching cases.
 2. Monte Carlo import: per-run sample sets → mean / σ / yield against specs.
-3. Markdown + LaTeX rendering for notes and failure cases.
-4. Review templates (pre-layout / post-layout checklists generated from specs and linked failure cases).
-5. Optional folder sync of the backup file (File System Access API).
+3. Prediction history across revisions: how a hand model's error trends as the design evolves.
+4. Optional folder sync of the backup file (File System Access API).
