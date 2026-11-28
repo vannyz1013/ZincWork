@@ -3,7 +3,9 @@
  * Each metric gets one sentence that names the pattern (better everywhere, better at
  * nominal but worse at a corner, …) and can be expanded to the per-corner table.
  */
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
+import { getDB } from '../../db/db';
 import { Link } from 'react-router-dom';
 import { specsForBlock } from '../../domain/compliance';
 import { compareRevisions, isHiddenRegression, type MetricComparison } from '../../domain/compare';
@@ -14,6 +16,7 @@ import { fmtMetric, fmtPct } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { Card, StatusBadge } from '../../ui/primitives';
 import { useProject } from './context';
+import { contextMismatch } from '../../domain/runContext';
 
 const PATTERN_TONE: Record<string, string> = {
   'better-everywhere': 'pass',
@@ -57,6 +60,11 @@ export function CompareWithParent({ rev, parent }: { rev: Revision; parent: Revi
     [g.results, g.specs, parent.id, parent.label, rev.id, rev.label, rev.blockId, metricList, nominal.condition],
   );
   const hidden = comparisons.filter(isHiddenRegression);
+  const runs = useLiveQuery(() => getDB().simRuns.where('revisionId').anyOf([parent.id, rev.id]).toArray(), [parent.id, rev.id]);
+  const mismatch = contextMismatch(
+    (runs ?? []).filter((r) => r.revisionId === parent.id),
+    (runs ?? []).filter((r) => r.revisionId === rev.id),
+  );
   return (
     <Card
       title={
@@ -74,6 +82,11 @@ export function CompareWithParent({ rev, parent }: { rev: Revision; parent: Revi
         ) : undefined
       }
     >
+      {mismatch.length > 0 && (
+        <div className="small" style={{ padding: '8px 16px', borderBottom: '1px solid var(--line)', color: 'var(--marginal)' }}>
+          ⚠ The runs differ in testbench context — {mismatch.join('; ')}. Differences may come from the testbench, not the design.
+        </div>
+      )}
       <div className="compare-grid">
         <div className="compare-params">
           <div className="upper" style={{ padding: '10px 16px 4px' }}>

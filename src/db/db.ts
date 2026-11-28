@@ -12,6 +12,7 @@ import type {
   MetricDef,
   Milestone,
   Note,
+  Prediction,
   Project,
   Result,
   Review,
@@ -39,6 +40,7 @@ export class ZincDB extends Dexie {
   activity!: EntityTable<Activity, 'id'>;
   simRuns!: EntityTable<SimRun, 'id'>;
   mappingPresets!: EntityTable<MappingPreset, 'id'>;
+  predictions!: EntityTable<Prediction, 'id'>;
 
   constructor(name = 'zincwork') {
     super(name);
@@ -67,6 +69,11 @@ export class ZincDB extends Dexie {
       simRuns: 'id, projectId, blockId, revisionId, fingerprint, createdAt',
       mappingPresets: 'id, name',
     });
+    // M3: hand-calculation predictions. New table only; existing data is untouched.
+    // (Project.nominalCondition and SimRun.context are optional, unindexed fields.)
+    this.version(3).stores({
+      predictions: 'id, projectId, revisionId, noteId, metricKey',
+    });
   }
 }
 
@@ -81,6 +88,7 @@ export const TABLE_NAMES = [
   'results',
   'specs',
   'notes',
+  'predictions',
   'issues',
   'failures',
   'decisions',

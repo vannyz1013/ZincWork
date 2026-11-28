@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { remove, update } from '../../db/repo';
-import { evaluateSheet } from '../../domain/expr';
+import { evaluateSheet, type SheetLine } from '../../domain/expr';
+import { paramRef, resolveParams } from '../../domain/params';
 import { formatQuantity } from '../../domain/units';
-import type { AssumptionState, Note, NoteKind } from '../../domain/types';
-import { useDocTitle } from '../../ui/data';
+import type { AssumptionState, Note, NoteKind, Revision } from '../../domain/types';
+import { currentRevision, useDocTitle } from '../../ui/data';
 import { AttachmentsPanel, LinksPanel } from '../../ui/entity';
 import { relTime } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { attempt, Card, ConfirmButton, EditArea, EditText, Empty, Select, StatusSelect } from '../../ui/primitives';
 import { useProject } from './context';
+import { PredictModal, SheetPredictions } from './Predictions';
 
 const KINDS: { value: NoteKind; label: string }[] = [
   { value: 'note', label: 'Engineering note' },
@@ -94,9 +96,18 @@ export function NotePage() {
 
 /** Live calculation sheet: source on the left, evaluated values aligned line-by-line on the right. */
 function CalcSheet({ note }: { note: Note }) {
+  const { g } = useProject();
   const [src, setSrc] = useState(note.body);
   const [dirty, setDirty] = useState(false);
-  const { lines } = useMemo(() => evaluateSheet(src), [src]);
+  // Which revision's parameters `@name` reads: the sheet's own revision, else one the user picks
+  // (default: the block's current revision), so one sheet stays useful across revisions.
+  const candidates = g.revisions.filter((r) => !note.blockId || r.blockId === note.blockId).sort((a, b) => a.createdAt - b.createdAt);
+  const fallback = note.blockId ? currentRevision(g, note.blockId) : undefined;
+  const [pickedRev, setPickedRev] = useState<string>('');
+  const ctxRev: Revision | undefined = note.revisionId ? g.revisions.find((r) => r.id === note.revisionId) : (candidates.find((r) => r.id === pickedRev) ?? fallback);
+  const params = useMemo(() => (ctxRev ? resolveParams(ctxRev.params) : null), [ctxRev]);
+  const { lines, vars } = useMemo(() => evaluateSheet(src, { params }), [src, params]);
+  const [predicting, setPredicting] = useState<SheetLine | null>(null);
   // Debounced autosave + save on unmount; the latest text is kept in a ref so
   // timers and cleanup never write a stale version.
   const latest = useRef({ src, dirty });
@@ -122,7 +133,9 @@ function CalcSheet({ note }: { note: Note }) {
     };
   }, [src, dirty]);
   const errors = lines.filter((l) => l.error).length;
+  const usesParams = /@[A-Za-z_]/.test(src);
   return (
+    <>
     <Card
       title="Calculation"
       icon="calc"
@@ -132,6 +145,23 @@ function CalcSheet({ note }: { note: Note }) {
         </span>
       }
     >
+      <div className="row wrap small" style={{ gap: 8, marginBottom: 10 }}>
+        <span className="faint">Parameters (@name) from</span>
+        {note.revisionId ? (
+          <span className="rev-label" title="This sheet belongs to a revision">{ctxRev?.label ?? '—'}</span>
+        ) : candidates.length ? (
+          <Select
+            className="small"
+            value={ctxRev?.id ?? ''}
+            ariaLabel="Revision whose parameters the sheet reads"
+            options={candidates.map((r) => ({ value: r.id, label: `${r.label} ${r.title}${r.id === fallback?.id ? ' (current)' : ''}` }))}
+            onChange={setPickedRev}
+          />
+        ) : (
+          <span className="faint">no revision{note.blockId ? ' in this block' : ''}</span>
+        )}
+        {!usesParams && ctxRev && ctxRev.params.length > 0 && <span className="faint tiny">— write @name to use one</span>}
+      </div>
       <div className="calc">
         <textarea
           aria-label="Calculation source"
@@ -160,6 +190,16 @@ function CalcSheet({ note }: { note: Note }) {
                 <>
                   {l.name && <span className="name">{l.name} = </span>}
                   <span className="val">{formatQuantity(l.value, l.unit ?? '', { digits: 4, si: !!l.unit && !['dB', '°', '%'].includes(l.unit) })}</span>
+                  {l.params && l.params.length > 0 && (
+                    <span className="param-src" title={`Uses ${ctxRev?.label ?? 'revision'} parameters: ${l.params.map((r) => `@${r} = ${params?.get(r)?.raw ?? '?'}`).join(', ')}`}>
+                      @{ctxRev?.label}
+                    </span>
+                  )}
+                  {l.kind === 'assign' && l.name && ctxRev && (
+                    <button className="predict-btn" onClick={() => setPredicting(l)} aria-label={`Record ${l.name} as a prediction for ${ctxRev.label}`} title={`Record ${l.name} as a prediction for ${ctxRev.label}`}>
+                      predict
+                    </button>
+                  )}
                 </>
               ) : (
                 ' '
@@ -168,6 +208,37 @@ function CalcSheet({ note }: { note: Note }) {
           ))}
         </div>
       </div>
+    </Card>
+    {ctxRev && <ParamsPanel rev={ctxRev} params={params} />}
+    <SheetPredictions note={note} current={vars} />
+    {predicting && ctxRev && <PredictModal note={note} line={predicting} revision={ctxRev} params={params} onClose={() => setPredicting(null)} />}
+    </>
+  );
+}
+
+/** The revision parameters a sheet can read, with how each one was understood. */
+function ParamsPanel({ rev, params }: { rev: Revision; params: ReturnType<typeof resolveParams> | null }) {
+  if (!rev.params.length) return null;
+  return (
+    <Card title={`${rev.label} parameters`} icon="spec" flush actions={<span className="faint small">read-only here · edit on the revision</span>}>
+      <table className="t">
+        <tbody>
+          {rev.params.map((p, i) => {
+            const ref = paramRef(p.name);
+            const v = ref ? params?.get(ref) : undefined;
+            return (
+              <tr key={`${i}-${p.name}`}>
+                <td className="mono small">{ref ? `@${ref}` : <span className="faint">—</span>}</td>
+                <td className="small">{p.name}</td>
+                <td className="mono small">{p.value}</td>
+                <td className="small r">
+                  {!v ? null : 'error' in v ? <span className="faint">{v.error}</span> : <span className="num">{formatQuantity(v.value, '', { digits: 4, si: true })}</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </Card>
   );
 }
@@ -192,7 +263,13 @@ function CalcHelp() {
           Constants: <span className="mono">pi kB q eps0 epsSiO2</span>
         </div>
         <div>
-          Comments start with <span className="mono">#</span>. The <span className="mono">[unit]</span> only affects display.
+          Comments start with <span className="mono">#</span>. The <span className="mono">[unit]</span> sets how a value is shown and read as a prediction (no unit = SI).
+        </div>
+        <div>
+          <span className="mono">@Cc</span> reads the revision parameter “Cc” (other characters become <span className="mono">_</span>: “M1 W” → <span className="mono">@M1_W</span>). Sheet variables never shadow it.
+        </div>
+        <div>
+          <b>predict</b> on a line records its value as a prediction of a metric for the revision, to check against simulation later.
         </div>
       </div>
     </Card>

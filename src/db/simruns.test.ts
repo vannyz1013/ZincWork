@@ -228,7 +228,7 @@ describe('migration from the M1 schema', () => {
     const v2 = new ZincDB(name);
     await v2.open();
     await ensureBuiltinMetrics(v2);
-    expect(v2.verno).toBe(2);
+    expect(v2.verno).toBe(3); // migrates straight through to the current schema
     expect(await v2.results.get('x')).toMatchObject({ value: 1e6 });
     expect(await v2.simRuns.count()).toBe(0);
     expect(await checkIntegrity(v2)).toEqual([]);
@@ -245,7 +245,7 @@ describe('backup and restore', () => {
     const preset = await createPreset({ name: 'ngspice OTA bench', simulator: 'ngspice', rules: [{ source: 'i_vdd', metricKey: 'supply_current', abs: true }] }, db);
     const { run } = await doImport(s, s.r1.id, [ex('ngspice_ota_tt.log')], { rules: preset.rules });
     const file = JSON.parse(JSON.stringify(await exportBackup(db)));
-    expect(file.version).toBe(2);
+    expect(file.version).toBe(3);
     expect(file.tables.simRuns).toHaveLength(1);
     expect(file.tables.mappingPresets).toHaveLength(1);
 

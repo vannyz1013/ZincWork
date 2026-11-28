@@ -218,6 +218,7 @@ async function collectAndDelete(db: ZincDB, type: EntityType, id: ID, doomed: En
       }
       await db.results.where('projectId').equals(id).delete();
       await db.simRuns.where('projectId').equals(id).delete();
+      await db.predictions.where('projectId').equals(id).delete();
       await db.attachments.where('projectId').equals(id).delete();
       // Failure knowledge outlives the project it came from.
       await db.failures.where('originProjectId').equals(id).modify({ originProjectId: null });
@@ -236,6 +237,7 @@ async function collectAndDelete(db: ZincDB, type: EntityType, id: ID, doomed: En
       const rev = await db.revisions.get(id);
       await db.results.where('revisionId').equals(id).delete();
       await db.simRuns.where('revisionId').equals(id).delete();
+      await db.predictions.where('revisionId').equals(id).delete();
       // Re-parent children onto the deleted revision's parent to keep lineage.
       await db.revisions.where('parentId').equals(id).modify({ parentId: rev?.parentId ?? null });
       await db.notes.where('revisionId').equals(id).modify({ revisionId: null });
@@ -255,6 +257,11 @@ async function collectAndDelete(db: ZincDB, type: EntityType, id: ID, doomed: En
     }
     case 'decision': {
       await db.decisions.filter((d) => d.supersededById === id).modify({ supersededById: null });
+      break;
+    }
+    case 'note': {
+      // A prediction is a snapshot: it outlives the sheet it was computed on.
+      await db.predictions.where('noteId').equals(id).modify({ noteId: null });
       break;
     }
     default:
@@ -564,6 +571,14 @@ export async function checkIntegrity(db = getDB()): Promise<string[]> {
       need(!!run, `result ${x.id} → missing run ${x.runId}`);
       need(!run || run.revisionId === x.revisionId, `result ${x.id} → run belongs to another revision`);
     }
+  }
+  for (const x of await db.predictions.toArray()) {
+    const rev = revisions.get(x.revisionId);
+    need(hasP(x.projectId), `prediction ${x.id} → missing project`);
+    need(!!rev, `prediction ${x.id} → missing revision`);
+    need(!rev || (rev.projectId === x.projectId && rev.blockId === x.blockId), `prediction ${x.id} → revision belongs to another block or project`);
+    need(metrics.has(x.metricKey), `prediction ${x.id} → unknown metric ${x.metricKey}`);
+    need(!x.noteId || sets.note.has(x.noteId), `prediction ${x.id} → missing calculation sheet`);
   }
   for (const x of await db.specs.toArray()) {
     need(hasP(x.projectId), `spec ${x.id} → missing project`);

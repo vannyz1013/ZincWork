@@ -16,6 +16,8 @@ import { NotesList } from './Design';
 import { ComplianceDots } from './Overview';
 import { CompareWithParent } from './RevisionCompare';
 import { ResultsCard } from './RevisionResults';
+import { PredictionsCard } from './Predictions';
+import { RunContextEditor } from './RunContext';
 
 const REV_STATUSES: RevisionStatus[] = ['draft', 'simulated', 'reviewed', 'accepted', 'rejected', 'superseded'];
 
@@ -115,6 +117,7 @@ export function RevisionPage() {
           <Compliance rev={rev} />
           <ResultsCard rev={rev} />
           {parent && <CompareWithParent rev={rev} parent={parent} />}
+          <PredictionsCard rev={rev} />
           <Params rev={rev} />
           <SimRuns rev={rev} />
         </div>
@@ -320,6 +323,7 @@ function SimRuns({ rev }: { rev: Revision }) {
                     {r.simulator} · {r.format}
                     {r.runAt ? ` · simulated ${new Date(r.runAt).toLocaleString()}` : ''}
                   </div>
+                  <RunContextEditor run={r} />
                 </td>
                 <td className="small hide-sm">
                   {r.sources.map((s) => (

@@ -18,6 +18,7 @@ import { dirArrow, fmtMetric, fmtPct } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { attempt, Card, EditText, QuantityInput, Select } from '../../ui/primitives';
 import { useProject } from './context';
+import { contextSummary } from '../../domain/runContext';
 
 const SOURCES: ResultSource[] = ['simulation', 'hand-calc', 'measurement'];
 
@@ -83,7 +84,7 @@ export function ResultsCard({ rev }: { rev: Revision }) {
 
 // ── Matrix ───────────────────────────────────────────────────────────────
 
-function cellTitle(row: MatrixRow, col: MatrixColumn, cell: MatrixCell | undefined, runName: Map<string, string>, isWorst: boolean): string {
+function cellTitle(row: MatrixRow, col: MatrixColumn, cell: MatrixCell | undefined, runs: Map<string, SimRun>, isWorst: boolean): string {
   const m = row.metric;
   const head = `${m.name} @ ${col.label || 'no condition'}`;
   if (!cell) return `${head}\nnot recorded`;
@@ -93,7 +94,12 @@ function cellTitle(row: MatrixRow, col: MatrixColumn, cell: MatrixCell | undefin
   if (cell.conflict) lines.push(`⚠ ${cell.results.length} results disagree: ${cell.results.map((r) => fmtMetric(r.value, m, 4)).join(', ')} — showing ${cell.shown?.source === 'hand-calc' ? 'the hand calculation' : 'the newest simulated / measured one'}`);
   else if (cell.results.length > 1) lines.push(`${cell.results.length} identical results`);
   const o = cell.shown?.origin;
-  if (cell.shown?.runId) lines.push(`run “${runName.get(cell.shown.runId) ?? '?'}”${o ? ` · ${o.name} = ${o.raw}${o.unit ? ` [${o.unit}]` : ''} · ${o.ref}` : ''}`);
+  if (cell.shown?.runId) {
+    const run = runs.get(cell.shown.runId);
+    lines.push(`run “${run?.name ?? '?'}”${o ? ` · ${o.name} = ${o.raw}${o.unit ? ` [${o.unit}]` : ''} · ${o.ref}` : ''}`);
+    const ctx = contextSummary(run?.context);
+    if (ctx) lines.push(ctx);
+  }
   else if (cell.shown) lines.push(`entered as ${cell.shown.source}`);
   lines.push('click to see the record');
   return lines.join('\n');
@@ -114,7 +120,7 @@ function MatrixView({
   runs: SimRun[];
   onPick: (row: MatrixRow, col: MatrixColumn) => void;
 }) {
-  const runName = new Map(runs.map((r) => [r.id, r.name]));
+  const runById = new Map(runs.map((r) => [r.id, r]));
   const groups = groupColumns(matrix.columns);
   const twoLevel = matrix.columns.length > 1 && groups.some((g) => g.process && g.columns.length > 1);
   const conflicts = matrix.rows.reduce((n, r) => n + [...r.cells.values()].filter((c) => c.conflict).length, 0);
@@ -171,7 +177,7 @@ function MatrixView({
                     <td
                       key={col.key}
                       className={`num r cell ${cell ? `bg-${cell.status}` : 'missing'} ${isWorst ? 'worst' : ''}`}
-                      title={cellTitle(row, col, cell, runName, isWorst)}
+                      title={cellTitle(row, col, cell, runById, isWorst)}
                       onClick={cell ? () => onPick(row, col) : undefined}
                       onKeyDown={cell ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onPick(row, col)) : undefined}
                       tabIndex={cell ? 0 : undefined}

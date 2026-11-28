@@ -13,7 +13,10 @@
  * - Operators: + - * / ^ and `||` (parallel: a||b = ab/(a+b), lowest precedence).
  * - Functions: sqrt ln log10 log exp abs min max pow db dbp sin cos tan atan floor ceil round.
  * - Constants: pi, kB (Boltzmann), q (electron charge), eps0, epsSiO2.
+ * - `@name` reads a design parameter of the revision the sheet is evaluated for
+ *   (see params.ts). Sheet variables and revision parameters never shadow each other.
  */
+import type { ParamValue } from './params';
 import { shiftExp } from './units';
 
 const PREFIX: Record<string, number> = {
@@ -71,6 +74,7 @@ export class ExprError extends Error {}
 type Tok =
   | { t: 'num'; v: number }
   | { t: 'id'; v: string }
+  | { t: 'param'; v: string }
   | { t: 'op'; v: string }
   | { t: '('; v: string }
   | { t: ')'; v: string }
@@ -106,6 +110,13 @@ function tokenize(src: string): Tok[] {
       out.push({ t: 'num', v: shiftExp(Number(text), exp) });
       continue;
     }
+    if (c === '@') {
+      const pid = ID.exec(src.slice(i + 1));
+      if (!pid) throw new ExprError('"@" must be followed by a parameter name, e.g. @Cc');
+      out.push({ t: 'param', v: pid[0] });
+      i += 1 + pid[0].length;
+      continue;
+    }
     const id = ID.exec(rest);
     if (id) {
       out.push({ t: 'id', v: id[0] });
@@ -136,9 +147,11 @@ function tokenize(src: string): Tok[] {
 class Parser {
   private pos = 0;
   readonly used = new Set<string>();
+  readonly usedParams = new Set<string>();
   constructor(
     private toks: Tok[],
     private vars: ReadonlyMap<string, number>,
+    private params: ReadonlyMap<string, ParamValue> | null = null,
   ) {}
 
   parse(): number {
@@ -219,6 +232,15 @@ class Parser {
       this.pos++;
       return v;
     }
+    if (t.t === 'param') {
+      this.pos++;
+      if (!this.params) throw new ExprError(`@${t.v}: no revision selected to read parameters from`);
+      const p = this.params.get(t.v);
+      if (!p) throw new ExprError(`@${t.v}: the revision has no such parameter`);
+      if ('error' in p) throw new ExprError(`@${t.v}: ${p.error}`);
+      this.usedParams.add(t.v);
+      return p.value;
+    }
     if (t.t === 'id') {
       this.pos++;
       if (this.peek()?.t === '(') {
@@ -267,14 +289,23 @@ export interface SheetLine {
   error?: string;
   /** Variables this line reads. */
   uses?: string[];
+  /** Revision parameters (`@name`) this line reads, directly or through variables it uses. */
+  params?: string[];
+}
+
+export interface SheetOptions {
+  /** Revision parameters available as `@name` (null = no revision context). */
+  params?: ReadonlyMap<string, ParamValue> | null;
 }
 
 const ASSIGN = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.*)$/;
 const UNIT = /\s*\[([^\]]*)\]\s*$/;
 
 /** Evaluate a whole calculation sheet line by line. Later lines see earlier variables. */
-export function evaluateSheet(src: string): { lines: SheetLine[]; vars: Map<string, number> } {
+export function evaluateSheet(src: string, opts: SheetOptions = {}): { lines: SheetLine[]; vars: Map<string, number> } {
   const vars = new Map<string, number>();
+  // Which revision parameters each variable depends on, transitively (for traceability).
+  const deps = new Map<string, Set<string>>();
   const lines: SheetLine[] = [];
   src.split(/\r?\n/).forEach((raw, idx) => {
     const line = idx + 1;
@@ -294,12 +325,18 @@ export function evaluateSheet(src: string): { lines: SheetLine[]; vars: Map<stri
     const entry: SheetLine = { line, source: raw, kind: a ? 'assign' : 'expr', name, expr, unit };
     try {
       if (name && (Object.hasOwn(FUNCS, name) || Object.hasOwn(CONSTANTS, name))) throw new ExprError(`"${name}" is a reserved name`);
-      const p = new Parser(tokenize(expr), vars);
+      const p = new Parser(tokenize(expr), vars, opts.params ?? null);
       const value = p.parse();
       if (!Number.isFinite(value)) throw new ExprError(Number.isNaN(value) ? 'Result is not a number' : 'Result is infinite');
       entry.value = value;
       entry.uses = [...p.used];
-      if (name) vars.set(name, value);
+      const ps = new Set(p.usedParams);
+      for (const u of p.used) for (const x of deps.get(u) ?? []) ps.add(x);
+      entry.params = [...ps].sort();
+      if (name) {
+        vars.set(name, value);
+        deps.set(name, ps);
+      }
     } catch (e) {
       entry.error = e instanceof Error ? e.message : String(e);
     }

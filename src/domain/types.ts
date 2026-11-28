@@ -422,6 +422,23 @@ export interface SimRun extends Timestamps {
   replaced: Result[];
   stats: { imported: number; skipped: number; replaced: number };
   note: string;
+  /** What the run was simulated under, when it matters for comparing results. Added in M3; all optional. */
+  context?: SimRunContext;
+}
+
+/**
+ * Testbench context of a simulation run: the things that make two runs comparable
+ * or not (a 2 pF load vs a 0.5 pF one, schematic vs post-layout, model library).
+ */
+export interface SimRunContext {
+  /** Testbench name / type, e.g. "ac_openloop", "tran_settling". */
+  testbench?: string;
+  /** Load conditions, e.g. "CL=2p", "RL=10k". */
+  load?: string;
+  /** Model / library context, e.g. "sky130 tt lib", "post-layout RC". */
+  models?: string;
+  /** Anything else that matters. */
+  other?: string;
 }
 
 export interface MappingPresetRule {
@@ -441,4 +458,37 @@ export interface MappingPreset extends Timestamps {
   rules: MappingPresetRule[];
   /** Default unit per source when names carry none, etc. Free text for the user. */
   note: string;
+}
+
+// ── Predictions (M3) ─────────────────────────────────────────────────────
+
+/**
+ * A hand-calculated value recorded, on purpose, as a prediction of a metric for
+ * one revision — so the simulation that follows can be checked against it. It is
+ * a snapshot: later edits to the sheet never rewrite it.
+ */
+export interface Prediction extends Timestamps {
+  id: ID;
+  projectId: ID;
+  blockId: ID;
+  revisionId: ID;
+  /** Calculation sheet it came from (null once that sheet is deleted). */
+  noteId: ID | null;
+  /** Sheet variable that holds the prediction, e.g. "gbw". */
+  line: string;
+  /** Its expression when recorded, e.g. "gm1/(2*pi*@Cc)". */
+  expr: string;
+  /** Unit written on the sheet line ('' = none; read as SI). */
+  sheetUnit: string;
+  /** Value as the sheet computed it (in sheetUnit). */
+  sheetValue: number;
+  metricKey: string;
+  /** Predicted value in the metric's unit. */
+  value: number;
+  /** Corner to compare at; '' = the project's nominal corner. */
+  condition: string;
+  /** Revision parameters the value depended on, with their values at the time. */
+  params: DesignParam[];
+  /** What the comparison taught: why the hand model was off, what was neglected. */
+  explanation: string;
 }

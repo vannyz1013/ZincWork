@@ -9,12 +9,22 @@
 import { getDB, type ZincDB } from './db';
 import { log, newId, now } from './repo';
 import { fingerprint, runCorners, type CommitRow, type ImportPlan } from '../domain/sim/plan';
-import type { ID, MappingPreset, MappingPresetRule, Result, RunCorner, SimRun, SimRunSource, SimulatorKind } from '../domain/types';
+import type { ID, MappingPreset, MappingPresetRule, Result, RunCorner, SimRun, SimRunContext, SimRunSource, SimulatorKind } from '../domain/types';
 
 /** Original text is stored with the run; keep it to a sane size. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
 export class ImportError extends Error {}
+
+/** Trim context fields and drop empty ones. */
+export function cleanContext(c: SimRunContext): SimRunContext {
+  const out: SimRunContext = {};
+  for (const k of ['testbench', 'load', 'models', 'other'] as const) {
+    const v = c[k]?.trim();
+    if (v) out[k] = v;
+  }
+  return out;
+}
 
 export interface ImportRunInput {
   projectId: ID;
@@ -28,6 +38,8 @@ export interface ImportRunInput {
   fingerprint: string;
   presetId: ID | null;
   note?: string;
+  /** Testbench context (all optional). */
+  context?: SimRunContext;
   corners: RunCorner[];
   rows: CommitRow[];
   /** Existing results (same revision) this import replaces. */
@@ -101,6 +113,7 @@ export async function importSimRun(input: ImportRunInput, db: ZincDB = getDB()):
       replaced,
       stats: { imported: input.rows.length, skipped: input.skipped, replaced: replaced.length },
       note: input.note ?? '',
+      ...(input.context && Object.values(input.context).some((v) => v?.trim()) ? { context: cleanContext(input.context) } : {}),
       createdAt: t,
       updatedAt: t,
     };
@@ -173,9 +186,10 @@ export async function removeSimRun(id: ID, db: ZincDB = getDB()): Promise<Remove
   });
 }
 
-export async function updateSimRun(id: ID, patch: Partial<Pick<SimRun, 'name' | 'note' | 'runAt'>>, db: ZincDB = getDB()): Promise<void> {
+export async function updateSimRun(id: ID, patch: Partial<Pick<SimRun, 'name' | 'note' | 'runAt' | 'context'>>, db: ZincDB = getDB()): Promise<void> {
   if (patch.name !== undefined && !patch.name.trim()) throw new Error('A run needs a name');
-  await db.simRuns.update(id, { ...patch, updatedAt: now() });
+  const p = patch.context ? { ...patch, context: cleanContext(patch.context) } : patch;
+  await db.simRuns.update(id, { ...p, updatedAt: now() });
 }
 
 /** Runs that imported exactly this content before. */

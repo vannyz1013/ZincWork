@@ -15,12 +15,13 @@ import { SIM_EXAMPLES } from '../../domain/sim/examples';
 import { metricDim, normName, type Take } from '../../domain/sim/mapping';
 import { FORMAT_LABEL, parseSource, SIMULATORS, type ColumnRole, type SourceFormat } from '../../domain/sim/parsers';
 import { buildPlan, fingerprint, type ConflictPolicy, type DuplicatePolicy, type PlanRow, type PlanRule, type RowState } from '../../domain/sim/plan';
-import type { MappingPresetRule, SimulatorKind } from '../../domain/types';
+import type { MappingPresetRule, SimRunContext, SimulatorKind } from '../../domain/types';
 import { currentRevision, useDocTitle } from '../../ui/data';
 import { fmtDate, fmtMetric } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { attempt, Badge, Card, Empty, Select, toast } from '../../ui/primitives';
 import { useProject } from './context';
+import { ContextFields } from './RunContext';
 
 interface Src {
   name: string;
@@ -71,6 +72,7 @@ export function ImportPage() {
   const projectConditions = useMemo(() => [...new Set(g.results.map((r) => r.condition))], [g.results]);
   const [defaultCondition, setDefaultCondition] = useState(() => suggestDefaultCondition(g.results.map((r) => r.condition)));
   const [cornerOverrides, setCornerOverrides] = useState<Record<string, string>>({});
+  const [runContext, setRunContext] = useState<SimRunContext>({});
   const [valueOverrides, setValueOverrides] = useState<Record<string, string>>({});
   const [dupPolicy, setDupPolicy] = useState<Record<string, DuplicatePolicy>>({});
   const [conflictPolicy, setConflictPolicy] = useState<ConflictPolicy>('skip');
@@ -143,6 +145,7 @@ export function ImportPage() {
             runAt,
             sources,
             presetId: preset?.id ?? null,
+            context: runContext,
           }),
         );
         toast(`Imported ${run.stats.imported} results into ${rev.label}${run.stats.replaced ? ` (${run.stats.replaced} replaced)` : ''}`);
@@ -270,6 +273,15 @@ export function ImportPage() {
                     <span>Run name</span>
                     <input value={runName} onChange={(e) => setNameChoice(e.target.value)} placeholder="e.g. PVT sweep after Cc = 2.2p" />
                   </label>
+                  <details>
+                    <summary className="small muted">Testbench context (optional)</summary>
+                    <div style={{ marginTop: 6 }}>
+                      <ContextFields value={runContext} onChange={setRunContext} />
+                      <p className="tiny faint" style={{ marginTop: 4 }}>
+                        Recorded with the run. Revision comparisons warn when two runs differ here (e.g. a different load).
+                      </p>
+                    </div>
+                  </details>
                   <div className="field">
                     <span>Numbers without a unit are</span>
                     <div className="seg">

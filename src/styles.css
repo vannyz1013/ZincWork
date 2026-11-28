@@ -452,3 +452,13 @@ table.t.cmp-table th { background: var(--bg-2); }
 .link-btn:hover { text-decoration: underline; }
 /* Narrow screens: the title block takes the full row, actions wrap below it. */
 @media (max-width: 720px) { .page-head > .grow { flex: 1 1 100%; min-width: 0; } }
+
+.calc .out .param-src { margin-left: 6px; font-size: 10.5px; color: var(--info); }
+.calc .out .predict-btn { margin-left: 6px; font: 10.5px var(--mono); color: var(--accent); background: transparent; border: 1px solid var(--line-2); border-radius: 3px; padding: 0 4px; cursor: pointer; opacity: 0.55; }
+.calc .out .predict-btn:hover, .calc .out .predict-btn:focus-visible { opacity: 1; }
+.pred-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.pred-row:last-child { border-bottom: 0; }
+
+.ctx-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.ctx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+@media (max-width: 720px) { .ctx-grid { grid-template-columns: minmax(0, 1fr); } }
