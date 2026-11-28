@@ -134,8 +134,10 @@ const PROCESS_ORDER = ['TT', 'FF', 'SS', 'FS', 'SF', 'FNSP', 'SNFP', 'FNFP', 'SN
 
 /** Order corners for display: nominal first, then by process, temperature, supply, rest. */
 export function compareCorners(a: string, b: string, nominal = ''): number {
-  const an = isNominalCondition(a, nominal) ? 0 : 1;
-  const bn = isNominalCondition(b, nominal) ? 0 : 1;
+  // With a nominal corner, that corner leads; an unconditioned entry leads only when there is none.
+  const lead = (x: string) => (nominal.trim() ? (x.trim() ? sameCorner(x, nominal) : false) : !x.trim());
+  const an = lead(a) ? 0 : 1;
+  const bn = lead(b) ? 0 : 1;
   if (an !== bn) return an - bn;
   const fa = cornerFields(a);
   const fb = cornerFields(b);

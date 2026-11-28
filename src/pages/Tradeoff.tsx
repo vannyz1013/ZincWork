@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { specsForBlock } from '../domain/compliance';
 import { buildComparison, relativeDelta, valueStatus } from '../domain/tradeoff';
+import { compareMetric, isHiddenRegression } from '../domain/compare';
 import { pareto } from '../domain/pareto';
 import type { MetricDef, Revision } from '../domain/types';
 import { ScatterChart, type ScatterPoint } from '../ui/charts';
@@ -52,7 +53,11 @@ export function Tradeoff() {
     const value = (rev: Revision, m: MetricDef) => cmp.values.get(rev.id)?.get(m.key) ?? null;
     // Colour follows the value on screen (nominal or worst corner), not a hidden corner.
     const statusOf = (rev: Revision, m: MetricDef) => valueStatus(value(rev, m), m.key, specs);
-    return { allRevs, revs, excluded, specs, cols: columnsFrom, objectives: cmp.objectives, objKeys: cmp.objectiveKeys, points: [...cmp.values].map(([id, v]) => ({ id, values: Object.fromEntries(v) })), front: cmp.front, value, statusOf, useWorst, nominal };
+    // Corner-by-corner check against the baseline: the single number shown can hide a regression at a corner.
+    const resultsOf = (id: string) => g.results.filter((x) => x.revisionId === id);
+    const cornerCheck = (rev: Revision, base: Revision, m: MetricDef) =>
+      compareMetric(m, { before: resultsOf(base.id), after: resultsOf(rev.id), metrics: metricList, specs, nominal: nominal.condition, beforeLabel: base.label, afterLabel: rev.label });
+    return { allRevs, revs, excluded, specs, cols: columnsFrom, objectives: cmp.objectives, objKeys: cmp.objectiveKeys, points: [...cmp.values].map(([id, v]) => ({ id, values: Object.fromEntries(v) })), front: cmp.front, value, statusOf, useWorst, nominal, cornerCheck };
   }, [g, blockId, sp, metricList]);
 
   if (projects === undefined) return null;
@@ -182,10 +187,19 @@ export function Tradeoff() {
             flush
             actions={
               <span className="small faint">
-                Δ vs baseline {base ? <span className="rev-label">{base.label}</span> : '—'} · colour = shown value vs spec · ✦ = non-dominated over {model.objectives.length} objectives
+                Δ vs baseline {base ? <span className="rev-label">{base.label}</span> : '—'} · colour = shown value vs spec · ⚠ = worse than baseline at a shared corner · ✦ = non-dominated over {model.objectives.length} objectives
               </span>
             }
           >
+            {!model.useWorst && model.nominal.source === 'none' && g.results.some((x) => x.condition.trim()) && (
+              <div className="small" style={{ padding: '8px 16px', borderBottom: '1px solid var(--line)', color: 'var(--marginal)' }}>
+                Nominal values are only shown for results recorded without a condition: {model.nominal.reason.charAt(0).toLowerCase() + model.nominal.reason.slice(1)}.{' '}
+                <Link className="link" to={`/p/${g.project.id}`}>
+                  Set the nominal corner
+                </Link>{' '}
+                or switch to <button className="link-btn" onClick={() => set({ basis: 'worst' })}>Worst corner</button>.
+              </div>
+            )}
             <div className="table-wrap">
               <table className="t">
                 <thead>
@@ -245,11 +259,18 @@ export function Tradeoff() {
                           const st = model.statusOf(r, m);
                           const b = base && base.id !== r.id ? model.value(base, m) : null;
                           const { rel, better } = relativeDelta(v, b, m);
+                          const cc = base && base.id !== r.id ? model.cornerCheck(r, base, m) : null;
+                          const flag = cc && isHiddenRegression(cc) ? cc : null;
                           return (
                             <td key={m.key} className="r num">
                               <div className={st !== 'no-data' ? `cell-${st}` : ''}>{v === null ? <span className="faint">·</span> : fmtMetric(v, m)}</div>
                               {rel !== null && (
                                 <div className={`tiny ${better === true ? 'cell-pass' : better === false ? 'cell-fail' : 'faint'}`}>{fmtPct(rel)}</div>
+                              )}
+                              {flag && (
+                                <div className="tiny cmp-flag" title={flag.summary}>
+                                  ⚠ {flag.worse} corner{flag.worse === 1 ? '' : 's'} worse
+                                </div>
                               )}
                             </td>
                           );

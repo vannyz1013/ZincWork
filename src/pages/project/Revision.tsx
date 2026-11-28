@@ -1,25 +1,23 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useState } from 'react';
-import { getDB } from '../../db/db';
-import { removeSimRun, updateSimRun } from '../../db/simruns';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { create, createRevision, remove, removeResult, setRevisionParent, update, upsertResult } from '../../db/repo';
-import { describeTarget } from '../../domain/compliance';
-import { diffParams, metricDeltas } from '../../domain/diff';
-import type { DesignParam, Result, ResultSource, Revision, RevisionStatus } from '../../domain/types';
-import { evaluateRevision, projectNominal, useDocTitle } from '../../ui/data';
+import { getDB } from '../../db/db';
+import { create, createRevision, remove, setRevisionParent, update } from '../../db/repo';
+import { removeSimRun, updateSimRun } from '../../db/simruns';
+import { describeTarget, summarize } from '../../domain/compliance';
+import type { DesignParam, Revision, RevisionStatus, SimRun } from '../../domain/types';
+import { evaluateRevision, useDocTitle } from '../../ui/data';
 import { AttachmentsPanel, LinksPanel } from '../../ui/entity';
-import { dirArrow, fmtDate, fmtMetric, fmtPct } from '../../ui/format';
+import { fmtDate, fmtMetric, fmtPct } from '../../ui/format';
 import { Icon } from '../../ui/icons';
-import { attempt, Card, ConfirmButton, EditArea, EditText, Empty, Modal, QuantityInput, Select, StatusBadge, StatusSelect, toast } from '../../ui/primitives';
-import type { SimRun } from '../../domain/types';
+import { attempt, Card, ConfirmButton, EditArea, EditText, Empty, Modal, Select, StatusBadge, StatusSelect, toast } from '../../ui/primitives';
 import { useProject } from './context';
 import { NotesList } from './Design';
 import { ComplianceDots } from './Overview';
-import { summarize } from '../../domain/compliance';
+import { CompareWithParent } from './RevisionCompare';
+import { ResultsCard } from './RevisionResults';
 
 const REV_STATUSES: RevisionStatus[] = ['draft', 'simulated', 'reviewed', 'accepted', 'rejected', 'superseded'];
-const SOURCES: ResultSource[] = ['simulation', 'hand-calc', 'measurement'];
 
 export function RevisionPage() {
   const { rid } = useParams();
@@ -115,10 +113,10 @@ export function RevisionPage() {
           </Card>
 
           <Compliance rev={rev} />
-          <Results rev={rev} />
-          <SimRuns rev={rev} />
-          {parent && <VsParent rev={rev} parent={parent} />}
+          <ResultsCard rev={rev} />
+          {parent && <CompareWithParent rev={rev} parent={parent} />}
           <Params rev={rev} />
+          <SimRuns rev={rev} />
         </div>
 
         <div className="stack">
@@ -241,207 +239,6 @@ function Compliance({ rev }: { rev: Revision }) {
             })}
           </tbody>
         </table>
-      </div>
-    </Card>
-  );
-}
-
-function Results({ rev }: { rev: Revision }) {
-  const { g, metrics, metricList } = useProject();
-  const results = g.results.filter((r) => r.revisionId === rev.id);
-  const runs = useLiveQuery(() => getDB().simRuns.where('revisionId').equals(rev.id).toArray(), [rev.id]);
-  const runName = new Map((runs ?? []).map((r) => [r.id, r.name]));
-  const conditions = useMemo(() => [...new Set(g.results.map((r) => r.condition).filter(Boolean))].sort(), [g.results]);
-  // Suggest metrics that have specs but no results yet.
-  const specKeys = [...new Set(g.specs.filter((s) => s.blockId === null || s.blockId === rev.blockId).map((s) => s.metricKey))];
-  const missing = specKeys.filter((k) => !results.some((r) => r.metricKey === k));
-  const [newMetric, setNewMetric] = useState<string>('');
-  const [newCond, setNewCond] = useState('TT 27°C');
-  const metricForNew = newMetric || missing[0] || metricList[0]?.key || '';
-  const sorted = [...results].sort((a, b) => (metrics.get(a.metricKey)?.order ?? 99) - (metrics.get(b.metricKey)?.order ?? 99) || a.condition.localeCompare(b.condition));
-
-  const saveRow = (r: Result, patch: Partial<Result>) => attempt(() => upsertResult({ ...r, ...patch }));
-
-  return (
-    <Card
-      title="Recorded results"
-      icon="tradeoff"
-      flush
-      actions={
-        <Link className="btn ghost sm" to={`/p/${g.project.id}/import?rev=${rev.id}`}>
-          <Icon name="upload" /> Import simulation
-        </Link>
-      }
-    >
-      <datalist id="conditions">
-        {conditions.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
-      <div className="table-wrap">
-        <table className="t">
-          <thead>
-            <tr>
-              <th>Metric</th>
-              <th>Condition / corner</th>
-              <th className="r">Value</th>
-              <th className="hide-sm">Source</th>
-              <th className="hide-sm">Note</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((r) => {
-              const m = metrics.get(r.metricKey);
-              return (
-                <tr key={r.id}>
-                  <td className="nowrap">
-                    {m?.name ?? r.metricKey} <span className="faint">{dirArrow(m)}</span>
-                    {r.runId && (
-                      <span
-                        className="run-tag"
-                        title={`Imported with run “${runName.get(r.runId) ?? '?'}”${r.origin ? `
-${r.origin.name} = ${r.origin.raw}${r.origin.unit ? ` [${r.origin.unit}]` : ''}
-${r.origin.ref}` : ''}`}
-                      >
-                        sim
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <EditText value={r.condition} placeholder="nominal" onSave={(condition) => saveRow(r, { condition })} />
-                  </td>
-                  <td className="r" style={{ width: 150 }}>
-                    <QuantityInput className="inline" value={r.value} metric={m} onSave={(v) => (v === null ? attempt(() => removeResult(r.id)) : saveRow(r, { value: v }))} ariaLabel={`${m?.name} value`} />
-                  </td>
-                  <td className="hide-sm">
-                    <Select className="small" value={r.source} options={SOURCES} onChange={(source) => saveRow(r, { source })} />
-                  </td>
-                  <td className="hide-sm">
-                    <EditText value={r.note} placeholder="—" onSave={(note) => saveRow(r, { note })} />
-                  </td>
-                  <td>
-                    <button className="btn ghost sm icon" aria-label="Delete result" title="Delete" onClick={() => attempt(() => removeResult(r.id))}>
-                      <Icon name="close" />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-            <tr>
-              <td>
-                <Select
-                  className="small"
-                  value={metricForNew}
-                  ariaLabel="New result metric"
-                  options={metricList.map((m) => ({ value: m.key, label: `${missing.includes(m.key) ? '• ' : ''}${m.name}` }))}
-                  onChange={setNewMetric}
-                />
-              </td>
-              <td>
-                <input className="small" list="conditions" value={newCond} onChange={(e) => setNewCond(e.target.value)} placeholder="nominal" aria-label="New result condition" />
-              </td>
-              <td className="r">
-                <QuantityInput
-                  key={`${metricForNew}-${results.length}`}
-                  className="small"
-                  value={null}
-                  metric={metrics.get(metricForNew)}
-                  ariaLabel="New result value"
-                  placeholder={`value ${metrics.get(metricForNew)?.unit ?? ''}`}
-                  onSave={(v) => {
-                    if (v === null) return;
-                    void attempt(async () => {
-                      await upsertResult({ projectId: g.project.id, revisionId: rev.id, metricKey: metricForNew, value: v, condition: newCond.trim(), source: 'simulation', note: '' });
-                      setNewMetric('');
-                    });
-                  }}
-                />
-              </td>
-              <td colSpan={3} className="faint small hide-sm">
-                Enter to add · SI prefixes: 20M, 450u, 2.2p
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      {missing.length > 0 && (
-        <div className="small faint" style={{ padding: '8px 16px', borderTop: '1px solid var(--line)' }}>
-          Specs without results here: {missing.map((k) => metrics.get(k)?.name ?? k).join(', ')}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function VsParent({ rev, parent }: { rev: Revision; parent: Revision }) {
-  const { g, metricList } = useProject();
-  const P = `/p/${g.project.id}`;
-  const params = diffParams(parent.params, rev.params);
-  const deltas = metricDeltas(
-    metricList,
-    g.results.filter((r) => r.revisionId === parent.id),
-    g.results.filter((r) => r.revisionId === rev.id),
-    projectNominal(g).condition,
-  );
-  return (
-    <Card
-      title={
-        <h2>
-          Compared with <Link className="link" to={`${P}/r/${parent.id}`}>{parent.label}</Link>
-        </h2>
-      }
-      icon="compare"
-      flush
-    >
-      <div className="grid-2" style={{ gap: 0 }}>
-        <div style={{ borderRight: '1px solid var(--line)' }}>
-          <div className="upper" style={{ padding: '10px 16px 4px' }}>
-            Parameter changes
-          </div>
-          {params.length === 0 ? (
-            <div className="small faint" style={{ padding: '4px 16px 12px' }}>
-              No parameter changes recorded.
-            </div>
-          ) : (
-            <table className="t">
-              <tbody>
-                {params.map((c) => (
-                  <tr key={c.name}>
-                    <td className="small">{c.name}</td>
-                    <td className="num small faint" style={{ textDecoration: c.kind === 'removed' ? 'line-through' : undefined }}>
-                      {c.before ?? '—'}
-                    </td>
-                    <td className="num small">{c.after ?? <span className="faint">removed</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-        <div>
-          <div className="upper" style={{ padding: '10px 16px 4px' }}>
-            Nominal metric deltas
-          </div>
-          {deltas.length === 0 ? (
-            <div className="small faint" style={{ padding: '4px 16px 12px' }}>
-              No results to compare.
-            </div>
-          ) : (
-            <table className="t">
-              <tbody>
-                {deltas.map((d) => (
-                  <tr key={d.metric.key}>
-                    <td className="small">{d.metric.name}</td>
-                    <td className="num small faint r">{fmtMetric(d.before, d.metric)}</td>
-                    <td className="num small r">{fmtMetric(d.after, d.metric)}</td>
-                    <td className={`num small r ${d.verdict === 'better' ? 'cell-pass' : d.verdict === 'worse' ? 'cell-fail' : ''}`}>{fmtPct(d.relative)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
       </div>
     </Card>
   );
