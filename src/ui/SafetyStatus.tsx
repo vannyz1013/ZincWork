@@ -16,7 +16,7 @@ export function SafetyStatus() {
   return (
     <div className="safety">
       {env.env !== 'real' && (
-        <div className={`env-badge env-${hosted ? 'hosted' : env.env}`} title={env.detail} role="note">
+        <div className={`env-badge env-${hosted ? 'hosted' : env.env}`} title={hosted ? 'This is an independent workspace hosted on GitHub Pages. Its data is stored separately from your local real-data environment (localhost:5199) and is not synchronized. Use Backup and Restore to move data between environments.' : env.detail} role="note">
           {hosted ? 'Independent workspace' : env.label}
           <span className="env-sub">{hosted ? 'Stored separately from localhost:5199. Not synced.' : env.detail}</span>
         </div>
