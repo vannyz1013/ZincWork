@@ -6,6 +6,7 @@ import type { EntityType, ID, MetricDef } from '../domain/types';
 import { evaluateSpec, specsForBlock, summarize, type SpecEvaluation } from '../domain/compliance';
 import { resolveNominal, type NominalCorner } from '../domain/corners';
 import type { EntityMap } from '../db/repo';
+import { currentEnv } from './env';
 
 export function useMetrics(): { list: MetricDef[]; map: Map<string, MetricDef> } {
   const list = useLiveQuery(() => getDB().metrics.orderBy('order').toArray(), []) ?? EMPTY;
@@ -107,6 +108,9 @@ export function blockCompliance(g: ProjectGraph, blockId: ID) {
 
 export function useDocTitle(title: string | undefined) {
   useEffect(() => {
-    document.title = title ? `${title} — ZincWork` : 'ZincWork';
+    // Non-real environments say so in the tab title, so a dev or sandbox tab is never mistaken for real data.
+    const env = currentEnv();
+    const tag = env.env === 'real' ? '' : `[${env.label}] `;
+    document.title = `${tag}${title ? `${title} — ZincWork` : 'ZincWork'}`;
   }, [title]);
 }

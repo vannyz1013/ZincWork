@@ -10,10 +10,11 @@ import { SIMULATORS } from '../domain/sim/parsers';
 import type { MappingPreset, MappingPresetRule, MetricDirection, SimulatorKind } from '../domain/types';
 import { useDocTitle, useMetrics } from '../ui/data';
 import { applyTheme, THEME_KEY } from '../ui/theme';
+import { backupAge, backupAgeText, LAST_BACKUP_KEY, markBackup, requestPersistence } from '../ui/safety';
+import { currentEnv, REAL_DATA_ORIGIN } from '../ui/env';
 import { Icon } from '../ui/icons';
 import { attempt, Card, ConfirmButton, DangerButton, EditText, Modal, Select, toast } from '../ui/primitives';
 
-const LAST_BACKUP = 'zincwork.lastBackup';
 const THEME = THEME_KEY;
 
 export function Settings() {
@@ -46,7 +47,7 @@ function Backup() {
   const nav = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
-  const [last, setLast] = useState(() => localStorage.getItem(LAST_BACKUP));
+  const [last, setLast] = useState(() => localStorage.getItem(LAST_BACKUP_KEY));
   const exportNow = () =>
     attempt(async () => {
       const data = await exportBackup();
@@ -57,9 +58,9 @@ function Backup() {
       a.download = backupFileName();
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const t = new Date().toISOString();
-      localStorage.setItem(LAST_BACKUP, t);
-      setLast(t);
+      const t = new Date();
+      markBackup(t);
+      setLast(t.toISOString());
     }, 'Backup downloaded');
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -90,8 +91,9 @@ function Backup() {
             <Icon name="upload" /> Restore from file…
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => void pick(e.target.files?.[0])} />
-          <span className="small faint">{last ? `Last backup ${new Date(last).toLocaleString()}` : 'No backup made from this browser yet'}</span>
+          <BackupAge last={last} />
         </div>
+        <OriginNote />
       </div>
       {pending && (
         <Modal
@@ -281,7 +283,7 @@ function Storage() {
                 className="btn sm"
                 onClick={() =>
                   attempt(async () => {
-                    const ok = await navigator.storage.persist();
+                    const ok = (await requestPersistence()) === 'persistent';
                     setPersisted(ok);
                     if (!ok) throw new Error('The browser declined. Installing ZincWork as an app (PWA) usually grants it.');
                   }, 'Storage is now persistent')
@@ -478,5 +480,26 @@ function PresetRow({ p, open, toggle }: { p: MappingPreset; open: boolean; toggl
         </table>
       )}
     </div>
+  );
+}
+
+function BackupAge({ last }: { last: string | null }) {
+  const a = backupAge(last);
+  const color = a.state === 'overdue' ? 'var(--fail)' : a.state === 'none' || a.state === 'due' ? 'var(--marginal)' : undefined;
+  return (
+    <span className="small" style={{ color }} title={last ? new Date(last).toLocaleString() : undefined}>
+      {last ? `${backupAgeText(a)} (${new Date(last).toLocaleString()})` : 'No backup made from this browser origin yet'}
+    </span>
+  );
+}
+
+/** Which database a backup here contains: data is per origin, and moves only through a backup file. */
+function OriginNote() {
+  const env = currentEnv();
+  return (
+    <p className="small muted" style={{ margin: 0 }}>
+      This backs up the data of <span className="mono">{env.origin}</span>
+      {env.env === 'real' ? ' — your real-data origin.' : <> — not your real-data origin (<span className="mono">{REAL_DATA_ORIGIN}</span>). {env.detail}</>} Each browser origin has its own database; to move data, download a backup here and restore it on the other origin.
+    </p>
   );
 }

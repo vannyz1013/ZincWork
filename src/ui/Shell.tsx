@@ -4,6 +4,7 @@ import { NavLink, Link, useLocation, useMatch, useNavigate } from 'react-router-
 import { getDB } from '../db/db';
 import { Icon } from './icons';
 import { SearchPalette } from './entity';
+import { SafetyStatus } from './SafetyStatus';
 import { Toasts } from './primitives';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -122,6 +123,7 @@ export function Shell({ children }: { children: ReactNode }) {
         )}
 
         <div className="side-foot">
+          <SafetyStatus />
           <nav className="nav" style={{ padding: 0 }}>
             <NavLink to="/settings">
               <Icon name="settings" /> Settings & backup

@@ -462,3 +462,14 @@ table.t.cmp-table th { background: var(--bg-2); }
 .ctx-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .ctx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
 @media (max-width: 720px) { .ctx-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Data safety (M3.1) ───────────────────────────────────────────── */
+.safety { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.env-badge { font-size: 11.5px; font-weight: 600; padding: 6px 8px; border-radius: var(--radius); border: 1px solid var(--marginal); color: var(--marginal); background: var(--marginal-soft); }
+.env-badge.env-legacy, .env-badge.env-other { border-color: var(--fail); color: var(--fail); background: var(--fail-soft); }
+.env-badge .env-sub { display: block; font-weight: 400; color: var(--text-2); margin-top: 2px; line-height: 1.35; }
+.safety-line { display: block; font-size: 11.5px; color: var(--text-3); padding: 2px 4px; border-radius: var(--radius); }
+.safety-line:hover { background: var(--bg-2); }
+.safety-line.marginal { color: var(--marginal); }
+.safety-line.fail { color: var(--fail); font-weight: 600; }
+.marginal-text { color: var(--marginal); }

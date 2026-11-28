@@ -6,14 +6,37 @@ It is not an EDA tool. There is no schematic capture and no simulation. ZincWork
 
 ## Run
 
+ZincWork keeps its data in the browser's IndexedDB, which is **per origin** (scheme + host + port). Each environment below is a different origin, so each has its own, completely separate database. Changing the port or using `127.0.0.1` instead of `localhost` gives you a different, empty database — nothing is lost, it is just elsewhere.
+
+| Environment | Command | Open | What its data is |
+|---|---|---|---|
+| **Real data** | `npm run app` | http://localhost:5199 | Your engineering data. Production build with the offline service worker; installable as an app. |
+| Development | `npm run dev` | http://localhost:5180 | Disposable. Code you are editing runs here, so never keep real data here. |
+| Sandbox | `npm run sandbox` | http://localhost:5197 | Disposable test data (load the sample project from the Portfolio). |
+| Old origin (before M3.1) | `npm run legacy` | http://localhost:5188 | Where data lived when ZincWork ran on the dev server. Use it only to export that data (below). |
+
+Every non-real environment says so in the sidebar and in the tab title (e.g. `[Development]`).
+
 ```bash
 npm install
-npm run dev        # http://localhost:5188
-npm run check      # typecheck + lint + tests + production build
-npm run build && npm run preview   # production build (with offline service worker) on :5189
+npm run check      # typecheck + lint + tests + production build — run before `npm run app` after any code change
+npm run app        # build, then serve the real-data origin on http://localhost:5199
+npm run dev        # development server on http://localhost:5180 (disposable data)
 ```
 
-All data lives in the browser's IndexedDB on this device. **Settings → Download backup** writes one JSON file that holds everything, attachments included. Restore replaces all data, after validation.
+Run `npm run app` only from a commit whose `npm run check` passes: the real-data origin runs whatever was built, including database upgrades. Make a backup before upgrading.
+
+### Backups
+
+**Settings → Download backup** writes one JSON file with everything, attachments included. **Restore** replaces all data of the origin you are on, after validating the file. Backups never leave your machine unless you move the file yourself. The sidebar shows how old the last backup is (amber after 7 days, red after 30), and ZincWork asks the browser once for persistent storage when the first project exists; Settings shows the result and can ask again.
+
+### Moving data between origins (e.g. from the old 5188 origin to 5199)
+
+Nothing moves automatically. To move data, do it yourself:
+
+1. `npm run legacy`, open http://localhost:5188, and go to Settings → **Download backup**. (Opening it with current code upgrades that database's schema in place; the upgrade only adds tables and changes no records.)
+2. Stop it. `npm run app`, open http://localhost:5199, Settings → **Restore from file…**, choose the file. Restore replaces whatever the 5199 origin holds.
+3. Check Settings → Maintenance → integrity, then keep the backup file.
 
 ## Modules
 
