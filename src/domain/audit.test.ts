@@ -2,8 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate, evaluateSheet } from './expr';
 import { evaluateSpec, specProblem, marginOf } from './compliance';
-import { parseResultsPaste } from './paste';
-import { BUILTIN_METRICS } from './metrics';
 import { formatQuantity, parseQuantity } from './units';
 import type { Result, Spec } from './types';
 
@@ -112,40 +110,6 @@ describe('specs: audit', () => {
   });
   it('non-finite values are ignored', () => {
     expect(evaluateSpec(S({ min: 1 }), [R(NaN), R(Infinity)]).status).toBe('no-data');
-  });
-});
-
-describe('paste: audit', () => {
-  it('a wrong unit is rejected, not silently stripped (regression)', () => {
-    const r = parseResultsPaste('gbw = 5 V\npower = 3 mA', BUILTIN_METRICS);
-    expect(r.rows).toEqual([]);
-    expect(r.errors).toHaveLength(2);
-  });
-  it('.meas annotations are still accepted', () => {
-    const r = parseResultsPaste('gbw = 20.8meg at= 1.2e-6\nsettling = 42n from= 1u to= 1.042u\nslew rate = 11 targ= 3e-6', BUILTIN_METRICS);
-    expect(r.errors).toEqual([]);
-    expect(r.rows.map((x) => x.value)).toEqual([20.8e6, 42e-9, 11]);
-  });
-  it('ngspice padded output and exponent forms', () => {
-    const r = parseResultsPaste('gbw                 =  2.080000e+07\nphase_margin        =  6.600000e+01', BUILTIN_METRICS);
-    expect(r.rows.map((x) => x.value)).toEqual([2.08e7, 66]);
-  });
-  it('comments, blank lines and CRLF', () => {
-    const r = parseResultsPaste('* ngspice\r\n; note\r\n# hash\r\n\r\ngbw = 1M\r\n', BUILTIN_METRICS);
-    expect(r.rows).toHaveLength(1);
-    expect(r.errors).toEqual([]);
-  });
-  it('a spreadsheet header row is reported, data rows still parse', () => {
-    const r = parseResultsPaste('metric\tvalue\tcorner\npower\t470u\tTT\nGBW\t20M\tSS', BUILTIN_METRICS);
-    expect(r.rows.map((x) => [x.metricKey, x.condition])).toEqual([
-      ['power', 'TT'],
-      ['gbw', 'SS'],
-    ]);
-    expect(r.errors.map((e) => e.line)).toEqual([1]);
-  });
-  it('metric names match regardless of case, spaces and punctuation', () => {
-    const r = parseResultsPaste('PHASE-MARGIN = 61\nOffset (σ) = 1.2m\ninput_noise = 21n', BUILTIN_METRICS);
-    expect(r.rows.map((x) => x.metricKey)).toEqual(['phase_margin', 'offset', 'input_noise']);
   });
 });
 

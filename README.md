@@ -36,7 +36,6 @@ Shared across modules: generic **links** (any entity ↔ any entity, across proj
 - `pareto.ts`: non-dominated sorting over any number of objectives, respecting each metric's better direction.
 - `expr.ts`: calculation-sheet evaluator. SPICE suffixes, `a || b` parallel, `db()`, constants `kB q eps0`. A hand-written parser, never `eval`.
 - `diff.ts`: parameter diffs and metric deltas between revisions; lineage and cycle guard.
-- `paste.ts`: the M1 one-line paste parser (kept for compatibility; the import page supersedes it).
 - `sim/`: simulator import, in four layers, each pure and tested:
   - `quantity.ts`: units with dimensions (`MHz`, `uW`, `nV/rtHz`, `V/ns`, `rad`, `V/V`→dB). Converts only within a dimension; never mA → W.
   - `conditions.ts`: corner labels in any common spelling (`ss_125c_3v0`, `FF -40 3.6`, `temp=-40 vdd=3`, `1p8v`) → one canonical condition (`SS 125°C 3V`), reusing a spelling the project already has. Positional guesses are flagged, unknown tokens kept.

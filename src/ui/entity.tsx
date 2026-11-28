@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RLink, useNavigate } from 'react-router-dom';
 import { getDB } from '../db/db';
 import { addAttachment, ENTITY_LABEL, link, linksOf, removeAttachment, titleOf, unlink } from '../db/repo';
-import { entityHref, searchAll, type SearchHit } from '../db/search';
+import { entityHref, HIT_LABEL, searchAll, type SearchHit } from '../db/search';
 
 export { entityHref, searchAll, type SearchHit };
 import type { EntityRef, EntityType, LinkRelation } from '../domain/types';
@@ -72,7 +72,7 @@ export function SearchList({
   types,
   onPick,
   exclude = [],
-  placeholder = 'Search projects, revisions, issues, failure cases…',
+  placeholder = types ? 'Search projects, revisions, issues, failure cases…' : 'Search projects, revisions, results, runs, specs, failure cases…',
   autoFocus = true,
 }: {
   types?: EntityType[];
@@ -113,9 +113,12 @@ export function SearchList({
         {shown.length === 0 && <div className="empty small">No matches</div>}
         {shown.map((h, i) => (
           <div key={`${h.type}:${h.id}`} className={`hit ${i === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(h)}>
-            <Icon name={TYPE_ICON[h.type]} className="faint" />
-            <span className="type faint small">{ENTITY_LABEL[h.type]}</span>
-            <span className="grow ellipsis">{h.title}</span>
+            <Icon name={h.kind === 'results' ? 'tradeoff' : h.kind === 'run' ? 'upload' : TYPE_ICON[h.type]} className="faint" />
+            <span className="type faint small">{h.kind ? HIT_LABEL[h.kind] : ENTITY_LABEL[h.type]}</span>
+            <span className="grow ellipsis">
+              {h.title}
+              {h.detail && <span className="faint tiny"> — {h.detail}</span>}
+            </span>
             {h.sub && <span className="code-tag">{h.sub}</span>}
           </div>
         ))}

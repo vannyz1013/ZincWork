@@ -9,16 +9,12 @@ import { createPreset, removePreset, updatePreset } from '../db/simruns';
 import { SIMULATORS } from '../domain/sim/parsers';
 import type { MappingPreset, MappingPresetRule, MetricDirection, SimulatorKind } from '../domain/types';
 import { useDocTitle, useMetrics } from '../ui/data';
+import { applyTheme, THEME_KEY } from '../ui/theme';
 import { Icon } from '../ui/icons';
 import { attempt, Card, ConfirmButton, DangerButton, EditText, Modal, Select, toast } from '../ui/primitives';
 
 const LAST_BACKUP = 'zincwork.lastBackup';
-const THEME = 'zincwork.theme';
-
-export function applyTheme(t: string | null) {
-  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-  else delete document.documentElement.dataset.theme;
-}
+const THEME = THEME_KEY;
 
 export function Settings() {
   useDocTitle('Settings');

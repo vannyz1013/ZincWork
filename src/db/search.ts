@@ -1,7 +1,9 @@
 /** Cross-entity search and routing helpers (no React). */
 import { getDB, type ZincDB } from './db';
 import { titleOf } from './repo';
-import type { EntityType } from '../domain/types';
+import { describeTarget } from '../domain/compliance';
+import { contextSummary } from '../domain/runContext';
+import type { EntityType, MetricDef, Project, Revision } from '../domain/types';
 
 type AnyEntity = Record<string, unknown> & { id: string };
 
@@ -49,13 +51,20 @@ export function entityHref(type: EntityType, e: AnyEntity): string {
 
 
 export interface SearchHit {
+  /** For entity hits, the entity type. Engineering-data hits (below) use their owner's type. */
   type: EntityType;
   id: string;
   title: string;
   sub: string;
   href: string;
   score: number;
+  /** Engineering-data hits: recorded results, simulation runs and specs (global search only, not linkable). */
+  kind?: 'results' | 'run' | 'spec';
+  /** Extra context shown under the title (matched corner, source file…). */
+  detail?: string;
 }
+
+export const HIT_LABEL: Record<NonNullable<SearchHit['kind']>, string> = { results: 'Results', run: 'Sim run', spec: 'Spec' };
 
 const SEARCH_FIELDS: Record<EntityType, string[]> = {
   project: ['name', 'code', 'summary', 'technology', 'tags'],
@@ -99,6 +108,99 @@ export async function searchAll(query: string, types?: EntityType[], limit = 40,
       });
     }
   }
+  // Engineering data is searched only from the global palette (it cannot be linked).
+  if (!types && tokens.length) hits.push(...(await engineeringHits(tokens, projects, db)));
   return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+/**
+ * Results (one hit per revision × metric, so a 7-corner sweep is one line, not seven),
+ * simulation runs (name, source files, testbench context) and specs (metric, target,
+ * condition, note). Hits whose revision or project no longer exists are dropped.
+ * Ranked below entity hits with the same text match.
+ */
+async function engineeringHits(tokens: string[], projects: Map<string, Project>, db: ZincDB): Promise<SearchHit[]> {
+  const metrics = new Map<string, MetricDef>((await db.metrics.toArray()).map((m) => [m.key, m]));
+  const revisions = new Map<string, Revision>((await db.revisions.toArray()).map((r) => [r.id, r]));
+  const out: SearchHit[] = [];
+  const all = (hay: string) => tokens.every((t) => hay.includes(t));
+  const titleScore = (title: string) => tokens.reduce((s, t) => s + (title.toLowerCase().startsWith(t) ? 3 : title.toLowerCase().includes(t) ? 1.5 : 0), 0);
+
+  const groups = new Map<string, { rev: Revision; metricKey: string; conds: Set<string>; origins: Set<string>; notes: string[]; updated: number }>();
+  for (const r of await db.results.toArray()) {
+    const rev = revisions.get(r.revisionId);
+    if (!rev || !projects.has(rev.projectId)) continue;
+    const k = `${r.revisionId}|${r.metricKey}`;
+    const g = groups.get(k) ?? { rev, metricKey: r.metricKey, conds: new Set<string>(), origins: new Set<string>(), notes: [], updated: 0 };
+    if (r.condition.trim()) g.conds.add(r.condition.trim());
+    if (r.origin?.name) g.origins.add(r.origin.name);
+    if (r.note) g.notes.push(r.note);
+    g.updated = Math.max(g.updated, r.updatedAt);
+    groups.set(k, g);
+  }
+  for (const g of groups.values()) {
+    const m = metrics.get(g.metricKey);
+    const name = m?.name ?? g.metricKey;
+    const hay = [name, g.metricKey, ...g.conds, ...g.origins, ...g.notes].join(' ').toLowerCase();
+    if (!all(hay)) continue;
+    const proj = projects.get(g.rev.projectId);
+    const cornerHits = [...g.conds].filter((c) => tokens.some((t) => c.toLowerCase().includes(t)));
+    const originHits = [...g.origins].filter((o) => tokens.some((t) => o.toLowerCase().includes(t)));
+    const title = `${name} · ${g.rev.label} ${g.rev.title}`.trim();
+    out.push({
+      type: 'revision',
+      kind: 'results',
+      id: `results:${g.rev.id}:${g.metricKey}`,
+      title,
+      sub: proj?.code ?? '',
+      href: `/p/${g.rev.projectId}/r/${g.rev.id}`,
+      detail: [
+        `${g.conds.size || 1} corner${g.conds.size > 1 ? 's' : ''}`,
+        cornerHits.length ? `at ${cornerHits.slice(0, 3).join(', ')}` : '',
+        originHits.length ? `simulator name ${originHits.slice(0, 2).join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      score: titleScore(name) * 0.8 + g.updated / 1e14,
+    });
+  }
+
+  for (const run of await db.simRuns.toArray()) {
+    const rev = revisions.get(run.revisionId);
+    if (!rev || !projects.has(run.projectId)) continue;
+    const ctx = contextSummary(run.context);
+    const hay = [run.name, run.simulator, run.format, ctx, run.note, ...run.sources.map((x) => x.name)].join(' ').toLowerCase();
+    if (!all(hay)) continue;
+    out.push({
+      type: 'revision',
+      kind: 'run',
+      id: `run:${run.id}`,
+      title: `${run.name} → ${rev.label}`,
+      sub: projects.get(run.projectId)?.code ?? '',
+      href: `/p/${run.projectId}/r/${rev.id}`,
+      detail: [run.sources.map((x) => x.name).join(', '), `${run.stats.imported} results`, ctx].filter(Boolean).join(' · '),
+      score: titleScore(run.name) * 0.8 + run.updatedAt / 1e14,
+    });
+  }
+
+  for (const sp of await db.specs.toArray()) {
+    if (!projects.has(sp.projectId)) continue;
+    const m = metrics.get(sp.metricKey);
+    const name = m?.name ?? sp.metricKey;
+    const hay = [name, sp.metricKey, sp.condition, sp.note, sp.priority].join(' ').toLowerCase();
+    if (!all(hay)) continue;
+    const target = describeTarget(sp, m);
+    out.push({
+      type: 'spec',
+      kind: 'spec',
+      id: `spec:${sp.id}`,
+      title: `${name} ${target}${sp.condition ? ` @ ${sp.condition}` : ''}`,
+      sub: projects.get(sp.projectId)?.code ?? '',
+      href: `/p/${sp.projectId}/specs`,
+      detail: [sp.priority, sp.note].filter(Boolean).join(' · '),
+      score: titleScore(name) * 0.8 + sp.updatedAt / 1e14,
+    });
+  }
+  return out;
 }
 

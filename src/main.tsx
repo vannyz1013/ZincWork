@@ -2,10 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ensureBuiltinMetrics } from './db/repo';
-import { applyTheme } from './pages/Settings';
+import { applyTheme, THEME_KEY } from './ui/theme';
 import './styles.css';
 
-applyTheme(localStorage.getItem('zincwork.theme'));
+applyTheme(localStorage.getItem(THEME_KEY));
 
 void ensureBuiltinMetrics().finally(() => {
   createRoot(document.getElementById('root')!).render(

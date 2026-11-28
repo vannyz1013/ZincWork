@@ -26,9 +26,9 @@ import { exportBackup, restoreBackup, validateBackup } from './backup';
 import { searchAll } from './search';
 import { evaluateSpec, specsForBlock, summarize } from '../domain/compliance';
 import { evaluateSheet } from '../domain/expr';
-import { parseResultsPaste } from '../domain/paste';
 import { buildComparison } from '../domain/tradeoff';
 import { resolveNominal } from '../domain/corners';
+import { parseQuantity } from '../domain/units';
 import { BUILTIN_METRICS } from '../domain/metrics';
 import type { ID } from '../domain/types';
 
@@ -40,10 +40,14 @@ beforeEach(async () => {
   await ensureBuiltinMetrics(db);
 });
 
+/** Record "metric = value" lines (SI suffixes) at one condition. */
 async function rs(projectId: ID, revisionId: ID, text: string, cond = 'TT 27°C') {
-  const parsed = parseResultsPaste(text, BUILTIN_METRICS, cond);
-  expect(parsed.errors).toEqual([]);
-  for (const r of parsed.rows) await upsertResult({ projectId, revisionId, metricKey: r.metricKey, value: r.value, condition: r.condition, source: 'simulation', note: '' }, db);
+  for (const line of text.split('\n')) {
+    const [name, valueText] = line.split('=').map((x) => x.trim());
+    const value = parseQuantity(valueText!);
+    expect(value, line).not.toBeNull();
+    await upsertResult({ projectId, revisionId, metricKey: name!, value: value!, condition: cond, source: 'simulation', note: '' }, db);
+  }
 }
 
 describe('full engineering workflow', () => {
